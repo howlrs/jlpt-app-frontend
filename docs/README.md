@@ -75,8 +75,11 @@ httpOnly Cookie認証を使用。localStorageは使用しない。
 
 ```bash
 cd jlpt-app-frontend
-./deploy.sh
+JLPT_GCLOUD_ACCOUNT=<このプロジェクトを操作できるアカウント> ./deploy.sh            # 本番に出す
+JLPT_GCLOUD_ACCOUNT=<このプロジェクトを操作できるアカウント> ./deploy.sh --preview  # preview タグの URL にだけ出す
 ```
+
+`JLPT_GCLOUD_ACCOUNT` は必須（未指定だと deploy.sh が止まる）。gcloud の構成は切り替えず、プロジェクトとアカウントを各コマンドに明示する。
 
 Cloud Runへのデプロイ時、Dockerfileによるマルチステージビルドが実行される（`output: 'standalone'`）。
 

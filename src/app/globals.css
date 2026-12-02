@@ -1,8 +1,129 @@
 @import "tailwindcss";
 
+/*
+ * One token set for the whole app. Text on the bright fills is always ink (6:1 or better);
+ * ink-soft is for secondary text on paper, card and the soft fills only.
+ */
+@theme {
+  --color-paper: #fff7e8;
+  --color-card: #ffffff;
+  --color-ink: #211c3f;
+  --color-ink-soft: #5d5879;
+  --color-sun: #ffd447;
+  --color-berry: #ff6b9a;
+  --color-sky: #5db8ff;
+  --color-mint: #2fd08c;
+  --color-tangerine: #ff9a4a;
+  --color-grape: #a98bff;
+  --color-ok-soft: #dff8ec;
+  --color-no-soft: #ffe6e6;
+
+  --font-sans: "Hiragino Maru Gothic ProN", "Hiragino Sans", "BIZ UDPGothic", "Yu Gothic UI",
+    "Noto Sans JP", Meiryo, system-ui, sans-serif;
+  /* Rounded Latin and numerals; Japanese falls through to the system face. */
+  --font-display: var(--font-fredoka), "Hiragino Maru Gothic ProN", "Hiragino Sans",
+    "BIZ UDPGothic", "Yu Gothic UI", "Noto Sans JP", Meiryo, system-ui, sans-serif;
+
+  --shadow-pop: 0 4px 0 0 var(--color-ink);
+  --shadow-pop-sm: 0 2px 0 0 var(--color-ink);
+
+  --animate-pop-in: pop-in 0.2s ease-out both;
+  --animate-wiggle: wiggle 0.28s ease-in-out both;
+  --animate-hop: hop 0.9s ease-in-out infinite;
+
+  @keyframes pop-in {
+    from {
+      transform: scale(0.94);
+      opacity: 0;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+  @keyframes wiggle {
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+    25% {
+      transform: translateX(-5px);
+    }
+    75% {
+      transform: translateX(5px);
+    }
+  }
+  @keyframes hop {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-8px);
+    }
+  }
+}
+
 body {
-  background: #ffffff;
-  color: #171717;
-  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans",
-    Meiryo, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  line-height: 1.7;
+  line-break: strict;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Headings break between phrases where the browser can (Chromium); long passages
+   keep ordinary breaking so their lines stay even. */
+h1,
+h2,
+h3 {
+  word-break: auto-phrase;
+}
+
+/* Component classes sit below the utilities, so a utility on the same element wins. */
+@layer components {
+  /* A sticker: thick outline, hard shadow, and it presses down when tapped. */
+  .btn-pop {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 2px solid var(--color-ink);
+    border-radius: 1rem;
+    box-shadow: var(--shadow-pop);
+    color: var(--color-ink);
+    font-weight: 700;
+    line-height: 1.3;
+    transition: transform 80ms ease-out, box-shadow 80ms ease-out;
+  }
+  .btn-pop:active:not(:disabled),
+  .btn-pop[aria-pressed="true"] {
+    transform: translateY(4px);
+    box-shadow: none;
+  }
+  .btn-pop:disabled {
+    cursor: default;
+  }
+
+  .card-pop {
+    border: 2px solid var(--color-ink);
+    border-radius: 1.5rem;
+    background: var(--color-card);
+    box-shadow: var(--shadow-pop);
+  }
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-grape);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

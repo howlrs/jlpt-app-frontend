@@ -1,10 +1,19 @@
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 import Script from "next/script";
 import "./globals.css";
 import UserNav from "@/components/UserNav";
 import { fetchQuestionCountLabel } from "@/lib/api";
 
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
+
+// Latin and numerals only (about 30KB, self-hosted). Japanese uses the device's own face.
+const fredoka = localFont({
+  src: "./fonts/Fredoka-latin.woff2",
+  weight: "400 700",
+  display: "swap",
+  variable: "--font-fredoka",
+});
 
 // The number of questions comes from the API, so the copy cannot drift from what is served.
 export async function generateMetadata(): Promise<Metadata> {
@@ -96,7 +105,7 @@ export default async function RootLayout({
   };
 
   return (
-    <html lang="ja" suppressHydrationWarning>
+    <html lang="ja" className={fredoka.variable} suppressHydrationWarning>
       <head>
         {GA_ID && (
           <>

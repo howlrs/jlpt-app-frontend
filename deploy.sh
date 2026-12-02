@@ -2,7 +2,10 @@
 set -euo pipefail
 
 # JLPT Frontend - Cloud Run デプロイスクリプト
-# Usage: JLPT_GCLOUD_ACCOUNT=<このプロジェクトを操作できるアカウント> ./deploy.sh
+# Usage: JLPT_GCLOUD_ACCOUNT=<このプロジェクトを操作できるアカウント> ./deploy.sh [--preview]
+#
+# --preview: 本番の配信先は変えず、preview タグの URL にだけ出す (見た目を先に確認したいとき)。
+#            本番に切り替えるときは、表示されるコマンドか、--preview なしの ./deploy.sh を使う。
 #
 # gcloud の構成 (configurations) は切り替えない。プロジェクトとアカウントを各コマンドに
 # 明示するので、どの構成が有効でも同じ場所にデプロイされ、端末の設定も変わらない。
@@ -13,6 +16,12 @@ REGION="asia-northeast1"
 BACKEND_URL="https://backend-652691189545.asia-northeast1.run.app"
 ACCOUNT="${JLPT_GCLOUD_ACCOUNT:?JLPT_GCLOUD_ACCOUNT に ${PROJECT_ID} を操作できるアカウントを指定してください}"
 GCLOUD=(gcloud --project="${PROJECT_ID}" --account="${ACCOUNT}")
+PREVIEW=""
+DEPLOY_ARGS=()
+if [ "${1:-}" = "--preview" ]; then
+    PREVIEW="yes"
+    DEPLOY_ARGS=(--no-traffic --tag preview)
+fi
 
 echo "=== JLPT Frontend Deploy ==="
 echo "Project: ${PROJECT_ID}"
@@ -69,11 +78,23 @@ echo "--- Cloud Run にデプロイ中... ---"
 "${GCLOUD[@]}" run deploy "${SERVICE_NAME}" \
     --source . \
     --region="${REGION}" \
-    --allow-unauthenticated
+    --allow-unauthenticated \
+    "${DEPLOY_ARGS[@]}"
+
+if [ -z "${PREVIEW}" ]; then
+    # プレビューを出したあとは配信先が特定のリビジョンに固定されるので、最新へ向け直す。
+    "${GCLOUD[@]}" run services update-traffic "${SERVICE_NAME}" --region="${REGION}" --to-latest
+fi
 
 # --- Post-deploy verification ---
 echo ""
 SERVICE_URL=$("${GCLOUD[@]}" run services describe "${SERVICE_NAME}" --region="${REGION}" --format="value(status.url)")
+if [ -n "${PREVIEW}" ]; then
+    # タグ付きリビジョンの URL は https://<タグ>---<サービスのホスト名>
+    SERVICE_URL="https://preview---${SERVICE_URL#https://}"
+    echo "プレビュー URL: ${SERVICE_URL}"
+    echo "本番に切り替える: gcloud run services update-traffic ${SERVICE_NAME} --region=${REGION} --project=${PROJECT_ID} --to-latest"
+fi
 echo "=== デプロイ完了: ${SERVICE_URL} ==="
 echo ""
 

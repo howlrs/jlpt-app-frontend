@@ -54,15 +54,15 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="w-full max-w-sm bg-white rounded-xl shadow-sm border border-gray-200 p-8">
-        <div className="flex mb-6 border-b border-gray-200">
+    <div className="flex min-h-[70vh] items-center justify-center px-4">
+      <div className="card-pop w-full max-w-sm p-8">
+        <div className="flex mb-6 border-b border-ink/15">
           <button
             onClick={() => { setTab("login"); setError(""); }}
             className={`flex-1 pb-3 text-center font-medium transition ${
               tab === "login"
-                ? "text-blue-600 border-b-2 border-blue-600"
-                : "text-gray-400 hover:text-gray-600"
+                ? "text-ink border-b-4 border-ink"
+                : "text-ink-soft hover:text-ink"
             }`}
           >
             ログイン
@@ -71,8 +71,8 @@ export default function LoginPage() {
             onClick={() => { setTab("register"); setError(""); }}
             className={`flex-1 pb-3 text-center font-medium transition ${
               tab === "register"
-                ? "text-blue-600 border-b-2 border-blue-600"
-                : "text-gray-400 hover:text-gray-600"
+                ? "text-ink border-b-4 border-ink"
+                : "text-ink-soft hover:text-ink"
             }`}
           >
             新規登録
@@ -82,30 +82,30 @@ export default function LoginPage() {
         {tab === "login" ? (
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-sm text-gray-600 mb-1">メールアドレス</label>
+              <label className="block text-sm text-ink-soft mb-1">メールアドレス</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-xl border-2 border-ink bg-card px-3 py-2.5"
               />
             </div>
             <div>
-              <label className="block text-sm text-gray-600 mb-1">パスワード</label>
+              <label className="block text-sm text-ink-soft mb-1">パスワード</label>
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-xl border-2 border-ink bg-card px-3 py-2.5"
               />
             </div>
             {error && <p className="text-sm text-red-600">{error}</p>}
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
+              className="btn-pop w-full bg-sun py-3 disabled:opacity-50"
             >
               {loading ? "ログイン中..." : "ログイン"}
             </button>
@@ -113,42 +113,42 @@ export default function LoginPage() {
         ) : (
           <form onSubmit={handleRegister} className="space-y-4">
             <div>
-              <label className="block text-sm text-gray-600 mb-1">メールアドレス</label>
+              <label className="block text-sm text-ink-soft mb-1">メールアドレス</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-xl border-2 border-ink bg-card px-3 py-2.5"
               />
             </div>
             <div>
-              <label className="block text-sm text-gray-600 mb-1">パスワード</label>
+              <label className="block text-sm text-ink-soft mb-1">パスワード</label>
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={8}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-xl border-2 border-ink bg-card px-3 py-2.5"
               />
             </div>
             <div>
-              <label className="block text-sm text-gray-600 mb-1">パスワード確認</label>
+              <label className="block text-sm text-ink-soft mb-1">パスワード確認</label>
               <input
                 type="password"
                 value={passwordConfirm}
                 onChange={(e) => setPasswordConfirm(e.target.value)}
                 required
                 minLength={8}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-xl border-2 border-ink bg-card px-3 py-2.5"
               />
             </div>
             {error && <p className="text-sm text-red-600">{error}</p>}
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
+              className="btn-pop w-full bg-sun py-3 disabled:opacity-50"
             >
               {loading ? "登録中..." : "新規登録"}
             </button>

@@ -49,11 +49,11 @@ export default function HistoryPage() {
     });
   };
 
-  if (loading) return <div className="text-center py-12 text-gray-500">読み込み中...</div>;
+  if (loading) return <div className="text-center py-12 text-ink-soft">読み込み中...</div>;
 
   if (history.length === 0) {
     return (
-      <div className="text-center py-12 text-gray-500">
+      <div className="text-center py-12 text-ink-soft">
         <p className="text-lg mb-2">間違えた問題はありません</p>
         <p className="text-sm">不正解の問題がここに表示されます</p>
       </div>
@@ -62,7 +62,7 @@ export default function HistoryPage() {
 
   return (
     <div className="space-y-3">
-      <h2 className="text-xl font-bold text-gray-900 mb-4">間違えた問題</h2>
+      <h2 className="text-xl font-bold text-ink mb-4">間違えた問題</h2>
       {history.map((item, i) => {
         const isVisited = visited.has(item.question_id);
         return (
@@ -72,25 +72,25 @@ export default function HistoryPage() {
             onClick={() => markVisited(item.question_id)}
             className={`block rounded-lg border p-4 transition-colors ${
               isVisited
-                ? "bg-gray-50 border-gray-200 hover:border-gray-300"
-                : "bg-white border-gray-200 hover:border-blue-300 hover:bg-blue-50"
+                ? "bg-paper border-ink/20"
+                : "bg-card border-ink hover:bg-sun/30"
             }`}
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className={`text-sm font-medium ${isVisited ? "text-gray-400" : "text-blue-600"}`}>
+                <span className={`text-sm font-medium ${isVisited ? "text-ink-soft" : "text-ink"}`}>
                   {item.level_name}
                 </span>
-                <span className="text-gray-300">/</span>
-                <span className={`text-sm ${isVisited ? "text-gray-400" : "text-gray-600"}`}>
+                <span className="text-ink-soft">/</span>
+                <span className={`text-sm ${isVisited ? "text-ink-soft" : "text-ink-soft"}`}>
                   {item.category_name}
                 </span>
               </div>
               <div className="flex items-center gap-3">
-                <code className={`text-xs font-mono ${isVisited ? "text-gray-300" : "text-gray-400"}`}>
+                <code className={`text-xs font-mono ${isVisited ? "text-ink-soft" : "text-ink-soft"}`}>
                   #{shortId(item.question_id)}
                 </code>
-                <span className={`text-xs ${isVisited ? "text-gray-300" : "text-gray-400"}`}>
+                <span className={`text-xs ${isVisited ? "text-ink-soft" : "text-ink-soft"}`}>
                   {new Date(item.created_at).toLocaleDateString("ja-JP")}
                 </span>
               </div>

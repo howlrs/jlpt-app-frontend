@@ -45,28 +45,25 @@ export default function UserNav() {
   };
 
   return (
-    <header className="bg-white border-b border-gray-200">
-      <div className="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between">
-        <Link href="/" className="font-bold text-lg text-gray-900 hover:text-blue-600 transition">
-          JLPT学習
+    <header>
+      <div className="mx-auto flex h-16 max-w-2xl items-center justify-between px-4">
+        <Link href="/" className="flex items-center gap-1.5 font-display text-xl font-bold text-ink">
+          <span className="rounded-xl border-2 border-ink bg-sun px-2 py-0.5 leading-tight shadow-pop-sm">JLPT</span>
+          <span>学習</span>
         </Link>
         {mounted && (
-          <nav aria-label="ユーザーメニュー" className="flex items-center gap-4">
+          <nav aria-label="ユーザーメニュー" className="flex items-center gap-4 text-sm">
             {user ? (
               <>
-                <span className="text-xs text-gray-400 hidden sm:inline">{user.email.split("@")[0]}</span>
-                <Link href="/mypage/history" className="text-sm text-gray-600 hover:text-blue-600 transition">
+                <Link href="/mypage/history" className="font-bold text-ink underline-offset-4 hover:underline">
                   マイページ
                 </Link>
-                <button
-                  onClick={handleLogout}
-                  className="text-sm text-gray-500 hover:text-red-600 transition"
-                >
+                <button onClick={handleLogout} className="text-ink-soft underline-offset-4 hover:underline">
                   ログアウト
                 </button>
               </>
             ) : (
-              <Link href="/login" className="text-sm text-blue-600 hover:text-blue-800 transition">
+              <Link href="/login" className="font-bold text-ink underline-offset-4 hover:underline">
                 ログイン
               </Link>
             )}

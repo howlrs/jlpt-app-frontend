@@ -28,7 +28,7 @@ export default async function CategoryList({
     <div className="grid gap-3">
       {categories.map((cat) => (
         <Link
-          key={cat.id}
+          key={`${cat.level_id}-${cat.id}`}
           href={`/${levelSlug}/quiz?category=${cat.id}`}
           className="block p-4 bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow border border-gray-200"
         >

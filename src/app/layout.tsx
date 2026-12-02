@@ -2,63 +2,69 @@ import type { Metadata } from "next";
 import Script from "next/script";
 import "./globals.css";
 import UserNav from "@/components/UserNav";
+import { fetchQuestionCountLabel } from "@/lib/api";
 
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
 
-export const metadata: Metadata = {
-  metadataBase: new URL("https://jlpt.howlrs.net"),
-  title: {
-    default: "JLPT 日本語能力試験 対策学習アプリ | 860問の無料練習問題",
-    template: "%s | JLPT学習",
-  },
-  description: "JLPT N1〜N5の練習問題を860問無料で学習。語彙・文法・読解・聴解の全カテゴリ対応。カテゴリ別の苦手分析機能付き。",
-  keywords: ["JLPT", "日本語能力試験", "N1", "N2", "N3", "N4", "N5", "練習問題", "Japanese", "日本語学習", "無料", "模擬試験"],
-  icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "any" },
-      { url: "/icon.svg", type: "image/svg+xml" },
-    ],
-    apple: { url: "/icon-192.png" },
-  },
-  openGraph: {
-    title: "JLPT 日本語能力試験 対策学習アプリ",
-    description: "N1〜N5の練習問題を860問無料で学習。語彙・文法・読解・聴解の全カテゴリ対応。",
-    url: "https://jlpt.howlrs.net",
-    siteName: "JLPT学習",
-    locale: "ja_JP",
-    type: "website",
-    images: [
-      {
-        url: "/opengraph-image",
-        width: 1200,
-        height: 630,
-        alt: "JLPT 日本語能力試験 対策学習アプリ",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "JLPT 日本語能力試験 対策学習アプリ",
-    description: "N1〜N5の練習問題を860問無料で学習",
-    images: ["/opengraph-image"],
-  },
-  alternates: {
-    canonical: "/",
-  },
-  manifest: "/manifest.json",
-};
+// The number of questions comes from the API, so the copy cannot drift from what is served.
+export async function generateMetadata(): Promise<Metadata> {
+  const count = await fetchQuestionCountLabel();
+  return {
+    metadataBase: new URL("https://jlpt.howlrs.net"),
+    title: {
+      default: `JLPT 日本語能力試験 対策学習アプリ | ${count ? `${count}の` : ""}無料練習問題`,
+      template: "%s | JLPT学習",
+    },
+    description: `JLPT N1〜N5の練習問題を${count}無料で学習。語彙・文法・読解・聴解の全カテゴリ対応。カテゴリ別の苦手分析機能付き。`,
+    keywords: ["JLPT", "日本語能力試験", "N1", "N2", "N3", "N4", "N5", "練習問題", "Japanese", "日本語学習", "無料", "模擬試験"],
+    icons: {
+      icon: [
+        { url: "/favicon.ico", sizes: "any" },
+        { url: "/icon.svg", type: "image/svg+xml" },
+      ],
+      apple: { url: "/icon-192.png" },
+    },
+    openGraph: {
+      title: "JLPT 日本語能力試験 対策学習アプリ",
+      description: `N1〜N5の練習問題を${count}無料で学習。語彙・文法・読解・聴解の全カテゴリ対応。`,
+      url: "https://jlpt.howlrs.net",
+      siteName: "JLPT学習",
+      locale: "ja_JP",
+      type: "website",
+      images: [
+        {
+          url: "/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "JLPT 日本語能力試験 対策学習アプリ",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "JLPT 日本語能力試験 対策学習アプリ",
+      description: `N1〜N5の練習問題を${count}無料で学習`,
+      images: ["/opengraph-image"],
+    },
+    alternates: {
+      canonical: "/",
+    },
+    manifest: "/manifest.json",
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const count = await fetchQuestionCountLabel();
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: "JLPT 日本語能力試験 対策学習アプリ",
     url: "https://jlpt.howlrs.net",
-    description: "JLPT N1〜N5の練習問題を860問無料で学習",
+    description: `JLPT N1〜N5の練習問題を${count}無料で学習`,
     inLanguage: "ja",
     potentialAction: {
       "@type": "SearchAction",
@@ -71,7 +77,7 @@ export default function RootLayout({
     "@context": "https://schema.org",
     "@type": "Course",
     name: "JLPT 日本語能力試験 対策練習",
-    description: "JLPT N1〜N5の練習問題を860問収録。語彙・文法・読解・聴解の全カテゴリ対応。",
+    description: `JLPT N1〜N5の練習問題を${count}収録。語彙・文法・読解・聴解の全カテゴリ対応。`,
     provider: {
       "@type": "Organization",
       name: "JLPT学習",

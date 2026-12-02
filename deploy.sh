@@ -2,12 +2,17 @@
 set -euo pipefail
 
 # JLPT Frontend - Cloud Run デプロイスクリプト
-# Usage: ./deploy.sh
+# Usage: JLPT_GCLOUD_ACCOUNT=<このプロジェクトを操作できるアカウント> ./deploy.sh
+#
+# gcloud の構成 (configurations) は切り替えない。プロジェクトとアカウントを各コマンドに
+# 明示するので、どの構成が有効でも同じ場所にデプロイされ、端末の設定も変わらない。
 
 PROJECT_ID="argon-depth-446413-t0"
 SERVICE_NAME="frontend"
 REGION="asia-northeast1"
 BACKEND_URL="https://backend-652691189545.asia-northeast1.run.app"
+ACCOUNT="${JLPT_GCLOUD_ACCOUNT:?JLPT_GCLOUD_ACCOUNT に ${PROJECT_ID} を操作できるアカウントを指定してください}"
+GCLOUD=(gcloud --project="${PROJECT_ID}" --account="${ACCOUNT}")
 
 echo "=== JLPT Frontend Deploy ==="
 echo "Project: ${PROJECT_ID}"
@@ -16,6 +21,9 @@ echo "Region:  ${REGION}"
 echo ""
 
 # --- Pre-deploy checks ---
+
+# 0. 指定のアカウントで対象サービスが見えること (アカウント・プロジェクトの取り違え防止)
+"${GCLOUD[@]}" run services describe "${SERVICE_NAME}" --region="${REGION}" --format="value(status.url)" >/dev/null
 
 # 1. .env.local の存在確認（ビルド時にNEXT_PUBLIC_API_URLが必要）
 if [ ! -f ".env.local" ]; then
@@ -58,15 +66,14 @@ echo ""
 
 # --- Deploy ---
 echo "--- Cloud Run にデプロイ中... ---"
-gcloud run deploy ${SERVICE_NAME} \
+"${GCLOUD[@]}" run deploy "${SERVICE_NAME}" \
     --source . \
-    --region=${REGION} \
-    --allow-unauthenticated \
-    --project=${PROJECT_ID}
+    --region="${REGION}" \
+    --allow-unauthenticated
 
 # --- Post-deploy verification ---
 echo ""
-SERVICE_URL=$(gcloud run services describe ${SERVICE_NAME} --region=${REGION} --project=${PROJECT_ID} --format="value(status.url)")
+SERVICE_URL=$("${GCLOUD[@]}" run services describe "${SERVICE_NAME}" --region="${REGION}" --format="value(status.url)")
 echo "=== デプロイ完了: ${SERVICE_URL} ==="
 echo ""
 

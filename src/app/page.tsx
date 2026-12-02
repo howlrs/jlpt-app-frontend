@@ -3,7 +3,7 @@ import Link from "next/link";
 // Phase 17: レベル別問題数は /api/meta から取得
 // 以前は levels[].questions にハードコード値があったが、dedup や削除で DB と乖離していた
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 interface CategoryMeta {
   id: number;
@@ -30,7 +30,7 @@ async function fetchLevelCounts(): Promise<Record<number, number>> {
   const apiBase = process.env.NEXT_PUBLIC_API_URL || "https://backend-652691189545.asia-northeast1.run.app";
   try {
     const res = await fetch(`${apiBase}/api/meta`, {
-      next: { revalidate: 60 },
+      next: { revalidate: 3600 },
     });
     if (!res.ok) return {};
     const json: MetaResponse = await res.json();

@@ -1,17 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { fetchQuestionCountLabel } from "@/lib/api";
 
-export const metadata: Metadata = {
-  title: "このアプリについて",
-  description: "JLPT日本語能力試験対策学習アプリの使い方・機能紹介。N1〜N5の練習問題、苦手分析、学習履歴管理など。",
-  alternates: { canonical: "/about" },
-  openGraph: {
+export async function generateMetadata(): Promise<Metadata> {
+  const count = await fetchQuestionCountLabel();
+  return {
     title: "このアプリについて",
-    description: "JLPT学習アプリの機能紹介。N1〜N5対応、860問の練習問題。",
-  },
-};
+    description: "JLPT日本語能力試験対策学習アプリの使い方・機能紹介。N1〜N5の練習問題、苦手分析、学習履歴管理など。",
+    alternates: { canonical: "/about" },
+    openGraph: {
+      title: "このアプリについて",
+      description: `JLPT学習アプリの機能紹介。N1〜N5対応、${count ? `${count}の` : ""}練習問題。`,
+    },
+  };
+}
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const count = await fetchQuestionCountLabel();
   return (
     <main className="min-h-screen bg-gray-50">
       <div className="max-w-3xl mx-auto px-4 py-12">
@@ -24,7 +29,7 @@ export default function AboutPage() {
             <h2 className="text-xl font-bold text-gray-900 mb-3">JLPT学習とは</h2>
             <p>
               JLPT学習は、日本語能力試験（JLPT）N1〜N5の練習問題を無料で提供する学習アプリです。
-              860問の練習問題を収録しており、語彙・文法・読解・聴解の全カテゴリに対応しています。
+              {count ? `${count}の` : ""}練習問題を収録しており、語彙・文法・読解・聴解の全カテゴリに対応しています。
             </p>
           </section>
 

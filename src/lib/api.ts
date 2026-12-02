@@ -89,12 +89,28 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// The question set changes only when the backend is redeployed, so the levels,
+// categories and counts can be reused for an hour instead of waking the backend
+// for every page render.
+export const META_REVALIDATE_SECONDS = 3600;
+
 export async function fetchMeta(): Promise<MetaResponse> {
   return cachedClientFetch("meta", async () => {
-    const res = await fetch(`${API_BASE}/api/meta`, { next: { revalidate: 60 } });
+    const res = await fetch(`${API_BASE}/api/meta`, { next: { revalidate: META_REVALIDATE_SECONDS } });
     const data = await res.json();
     return data.data;
   });
+}
+
+/** The number of questions served as a label such as `850問`, or an empty string when it is not known. */
+export async function fetchQuestionCountLabel(): Promise<string> {
+  try {
+    const meta = await fetchMeta();
+    const total = meta.categories.reduce((sum, category) => sum + (category.reten ?? 0), 0);
+    return total > 0 ? `${total.toLocaleString("ja-JP")}問` : "";
+  } catch {
+    return "";
+  }
 }
 
 export async function fetchQuestions(levelId: number, categoryId: number, limit?: number): Promise<Question[]> {
@@ -203,27 +219,51 @@ export async function signin(email: string, password: string): Promise<AuthUser>
   }
   const json = await res.json();
   const data = json.data;
-  return {
+  const user = {
     user_id: data?.user_id ?? "",
     email: data?.email ?? "",
     role: data?.role ?? null,
   };
+  rememberSignedIn(user);
+  return user;
+}
+
+// Who is signed in, as last reported by the server. Answers are recorded only for
+// signed-in users, so this keeps anonymous quiz play from posting an answer the
+// server would reject with 401 on every question.
+const SIGNED_IN_TTL_MS = 60_000;
+let signedIn: { expiresAt: number; user: Promise<AuthUser | null> } | null = null;
+
+function rememberSignedIn(user: AuthUser | null | Promise<AuthUser | null>): void {
+  signedIn = { expiresAt: Date.now() + SIGNED_IN_TTL_MS, user: Promise.resolve(user) };
+}
+
+function currentUser(): Promise<AuthUser | null> {
+  if (!signedIn || signedIn.expiresAt <= Date.now()) {
+    return fetchAuthMe();
+  }
+  return signedIn.user;
 }
 
 export async function fetchAuthMe(): Promise<AuthUser | null> {
-  try {
-    const res = await fetch(`${API_BASE}/api/auth/me`, {
-      credentials: "include",
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.data ?? null;
-  } catch {
-    return null;
-  }
+  const request = (async (): Promise<AuthUser | null> => {
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/me`, {
+        credentials: "include",
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data.data ?? null;
+    } catch {
+      return null;
+    }
+  })();
+  rememberSignedIn(request);
+  return request;
 }
 
 export async function logout(): Promise<void> {
+  rememberSignedIn(null);
   await fetch(`${API_BASE}/api/auth/logout`, {
     method: "POST",
     credentials: "include",
@@ -233,6 +273,7 @@ export async function logout(): Promise<void> {
 // User API (cookie-based auth)
 
 export async function recordAnswer(questionId: string, subQuestionId: number, selectedAnswer: string): Promise<void> {
+  if (!(await currentUser())) return;
   await fetch(`${API_BASE}/api/answers`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

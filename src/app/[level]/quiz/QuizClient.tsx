@@ -39,6 +39,17 @@ function flattenQuestions(questions: Question[]): QuizItem[] {
   );
 }
 
+// Question text marks a word with <u>…</u>. Render that as an underline and
+// everything else as plain text.
+function MarkedText({ text }: { text: string }) {
+  const parts = text.split(/<u>([\s\S]*?)<\/u>/);
+  return (
+    <>
+      {parts.map((part, index) => (index % 2 === 1 ? <u key={index}>{part}</u> : part))}
+    </>
+  );
+}
+
 function LoadingState() {
   return (
     <div className="min-h-screen bg-gray-50">
@@ -223,14 +234,23 @@ function QuizContent({ categories }: { categories: Category[] }) {
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
           <p className="text-sm text-gray-500 mb-2">{quizLabel}</p>
-          <p className="text-gray-700 mb-4">{question.sentence}</p>
+          <p className="text-gray-700 mb-4 whitespace-pre-wrap">
+            <MarkedText text={question.sentence} />
+          </p>
           {question.prerequisites && (
             <div className="bg-gray-50 rounded-lg p-4 mb-4 text-sm text-gray-600 whitespace-pre-wrap">
-              {question.prerequisites}
+              <MarkedText text={question.prerequisites} />
+            </div>
+          )}
+          {subQuestion.prerequisites && subQuestion.prerequisites !== question.prerequisites && (
+            <div className="bg-gray-50 rounded-lg p-4 mb-4 text-sm text-gray-600 whitespace-pre-wrap">
+              <MarkedText text={subQuestion.prerequisites} />
             </div>
           )}
           {subQuestion.sentence && (
-            <p className="font-medium text-gray-900 text-lg">{subQuestion.sentence}</p>
+            <p className="font-medium text-gray-900 text-lg whitespace-pre-wrap">
+              <MarkedText text={subQuestion.sentence} />
+            </p>
           )}
         </div>
 
@@ -254,7 +274,7 @@ function QuizContent({ categories }: { categories: Category[] }) {
                 className={`w-full text-left p-4 rounded-lg border-2 transition ${style}`}
               >
                 <span className="font-medium mr-3">{sa.key}.</span>
-                {sa.value}
+                <MarkedText text={sa.value} />
               </button>
             );
           })}

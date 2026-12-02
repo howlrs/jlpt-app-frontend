@@ -1,7 +1,10 @@
 import Link from "next/link";
+import AdSlot from "@/components/AdSlot";
 import ResumeCard from "@/components/ResumeCard";
 import { ArrowRightIcon, PlayIcon } from "@/components/icons";
+import { ADS_ENABLED } from "@/lib/ads";
 import { LEVELS } from "@/lib/levels";
+import { PORTAL_TOKUSHOHO_URL } from "@/lib/commerce";
 
 // Question counts come from /api/meta; the set changes only when the backend is redeployed.
 export const revalidate = 3600;
@@ -97,12 +100,22 @@ export default async function Home() {
         </ul>
       </section>
 
+      <AdSlot className="mt-10" />
+
       <footer className="mt-14 text-center text-sm text-ink-soft">
         <p>日本語能力試験（JLPT）対策の非公式アプリです</p>
         <nav aria-label="フッターナビゲーション" className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-2">
           <Link href="/about" className="underline-offset-4 hover:underline">このアプリについて</Link>
           <Link href="/terms" className="underline-offset-4 hover:underline">利用規約</Link>
           <Link href="/privacy" className="underline-offset-4 hover:underline">プライバシーポリシー</Link>
+          {ADS_ENABLED && (
+            <>
+              <Link href="/ad-free" className="underline-offset-4 hover:underline">広告を消す</Link>
+              <a href={PORTAL_TOKUSHOHO_URL} className="underline-offset-4 hover:underline" target="_blank" rel="noopener noreferrer">
+                特定商取引法に基づく表記
+              </a>
+            </>
+          )}
           <a href="https://github.com/howlrs" className="underline-offset-4 hover:underline" target="_blank" rel="noopener noreferrer">
             @howlrs
           </a>

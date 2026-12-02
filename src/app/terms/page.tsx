@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ADS_ENABLED } from "@/lib/ads";
+import { PORTAL_PAID_TERMS_URL, PORTAL_TOKUSHOHO_URL } from "@/lib/commerce";
 
 export const metadata: Metadata = {
   title: "利用規約",
@@ -18,7 +20,7 @@ export default function TermsPage() {
         <Link href="/" className="font-bold text-ink underline-offset-4 hover:underline text-sm mb-8 block">&larr; トップへ戻る</Link>
 
         <h1 className="text-3xl font-bold text-ink mb-2">利用規約</h1>
-        <p className="text-sm text-ink-soft mb-8">最終更新日: 2026年3月18日</p>
+        <p className="text-sm text-ink-soft mb-8">最終更新日: {ADS_ENABLED ? "2026年12月2日" : "2026年3月18日"}</p>
 
         <div className="space-y-8 text-ink leading-relaxed text-sm">
           <section>
@@ -37,6 +39,7 @@ export default function TermsPage() {
               <li>回答の正誤判定</li>
               <li>学習履歴の記録と苦手分析（要アカウント登録）</li>
               <li>問題品質の評価機能</li>
+              {ADS_ENABLED && <li>有料オプション「広告非表示」（買い切り）</li>}
             </ul>
           </section>
 
@@ -44,7 +47,11 @@ export default function TermsPage() {
             <h2 className="text-lg font-bold text-ink mb-3">第3条（アカウント）</h2>
             <ol className="list-decimal list-inside space-y-2">
               <li>練習問題の利用にアカウント登録は不要です。</li>
-              <li>学習履歴・苦手分析機能を利用するには、メールアドレスとパスワードによるアカウント登録が必要です。</li>
+              <li>
+                {ADS_ENABLED
+                  ? "学習履歴・苦手分析機能の利用、および広告非表示の購入には、メールアドレスとパスワードによるアカウント登録が必要です。"
+                  : "学習履歴・苦手分析機能を利用するには、メールアドレスとパスワードによるアカウント登録が必要です。"}
+              </li>
               <li>ユーザーは、自身のアカウント情報を適切に管理する責任を負います。</li>
               <li>アカウントの不正利用があった場合、運営者は当該アカウントを停止する場合があります。</li>
             </ol>
@@ -81,10 +88,32 @@ export default function TermsPage() {
             </p>
           </section>
 
-          <section>
-            <h2 className="text-lg font-bold text-ink mb-3">第7条（利用料金）</h2>
-            <p>本アプリは無料で利用できます。将来的に有料機能を追加する場合は、事前に通知します。</p>
-          </section>
+          {ADS_ENABLED ? (
+            <section>
+              <h2 className="text-lg font-bold text-ink mb-3">第7条（利用料金・広告・有料オプション）</h2>
+              <ol className="list-decimal list-inside space-y-2">
+                <li>練習問題をはじめとする本アプリの機能は、無料で利用できます。</li>
+                <li>本アプリには、第三者（Google）が配信する広告が表示されます。</li>
+                <li>
+                  ユーザーは、有料オプション「広告非表示」（買い切り）を購入することで、購入したアカウントでログインしている間、
+                  本アプリの広告を非表示にできます。広告非表示は本アプリを提供している間有効です。
+                </li>
+                <li>代金の決済は、Stripe, Inc. の決済サービスを通じて行います。</li>
+                <li>
+                  広告非表示の購入・支払い・返金には、
+                  <a href={PORTAL_PAID_TERMS_URL} className="font-bold text-ink underline-offset-4 hover:underline" target="_blank" rel="noopener noreferrer">有料サービス利用規約</a>
+                  が適用され、本規約に優先します。販売者、価格、返金の条件は
+                  <a href={PORTAL_TOKUSHOHO_URL} className="font-bold text-ink underline-offset-4 hover:underline" target="_blank" rel="noopener noreferrer">特定商取引法に基づく表記</a>
+                  に掲載しています。
+                </li>
+              </ol>
+            </section>
+          ) : (
+            <section>
+              <h2 className="text-lg font-bold text-ink mb-3">第7条（利用料金）</h2>
+              <p>本アプリは無料で利用できます。将来的に有料機能を追加する場合は、事前に通知します。</p>
+            </section>
+          )}
 
           <section>
             <h2 className="text-lg font-bold text-ink mb-3">第8条（規約の変更）</h2>

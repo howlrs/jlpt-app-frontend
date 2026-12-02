@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CategoryList from "./CategoryList";
+import AdSlot from "@/components/AdSlot";
 import { Category, fetchMeta } from "@/lib/api";
 import { ArrowLeftIcon, PlayIcon } from "@/components/icons";
 import { levelBySlug } from "@/lib/levels";
@@ -83,6 +84,8 @@ export default async function LevelPage({ params }: { params: Promise<{ level: s
 
       <h2 className="mb-4 font-display text-xl font-bold">カテゴリをえらんで10問</h2>
       <CategoryList levelSlug={level} categories={categories} />
+
+      <AdSlot className="mt-10" />
 
       <p className="mt-10 text-sm text-ink-soft">
         {info.name}の目安：語彙 {info.vocab}、漢字 {info.kanji}

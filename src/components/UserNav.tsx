@@ -1,46 +1,14 @@
 "use client";
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { fetchAuthMe, logout } from "@/lib/api";
+import { useAuth } from "./AuthProvider";
 
 export default function UserNav() {
   const router = useRouter();
-  const [user, setUser] = useState<{ email: string } | null>(null);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-
-    // sessionStorage キャッシュで再訪問時のAPIコール削減
-    const cached = sessionStorage.getItem("auth_user");
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        if (parsed && parsed.email) {
-          setUser(parsed);
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    fetchAuthMe().then((u) => {
-      if (u) {
-        const userData = { email: u.email };
-        setUser(userData);
-        sessionStorage.setItem("auth_user", JSON.stringify(userData));
-      } else {
-        setUser(null);
-        sessionStorage.removeItem("auth_user");
-      }
-    });
-  }, []);
+  const { ready, user, signOut } = useAuth();
 
   const handleLogout = async () => {
-    await logout();
-    setUser(null);
-    sessionStorage.removeItem("auth_user");
+    await signOut();
     router.push("/");
   };
 
@@ -51,7 +19,7 @@ export default function UserNav() {
           <span className="rounded-xl border-2 border-ink bg-sun px-2 py-0.5 leading-tight shadow-pop-sm">JLPT</span>
           <span>学習</span>
         </Link>
-        {mounted && (
+        {ready && (
           <nav aria-label="ユーザーメニュー" className="flex items-center gap-4 text-sm">
             {user ? (
               <>

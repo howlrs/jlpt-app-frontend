@@ -11,20 +11,20 @@ export default function MypageLayout({ children }: { children: React.ReactNode }
   ];
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-paper">
       <div className="max-w-4xl mx-auto px-4 py-8">
         <div className="flex items-center justify-between mb-6">
-          <Link href="/" className="text-blue-600 hover:underline text-sm">&larr; トップへ戻る</Link>
+          <Link href="/" className="font-bold text-ink underline-offset-4 hover:underline text-sm">&larr; トップへ戻る</Link>
         </div>
-        <div className="flex border-b border-gray-200 mb-6">
+        <div className="flex border-b border-ink/15 mb-6">
           {tabs.map((tab) => (
             <Link
               key={tab.href}
               href={tab.href}
               className={`px-6 py-3 font-medium transition ${
                 pathname === tab.href
-                  ? "text-blue-600 border-b-2 border-blue-600"
-                  : "text-gray-400 hover:text-gray-600"
+                  ? "text-ink border-b-4 border-ink"
+                  : "text-ink-soft hover:text-ink"
               }`}
             >
               {tab.label}

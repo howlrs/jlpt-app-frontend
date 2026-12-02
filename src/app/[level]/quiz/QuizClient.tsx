@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useEffectEvent, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useParams } from "next/navigation";
 import {
@@ -13,6 +13,8 @@ import {
   Question,
   SubQuestion,
 } from "@/lib/api";
+import { ArrowRightIcon, CheckIcon, CloseIcon } from "@/components/icons";
+import { LAST_PLAYED_KEY, LastPlayed, levelBySlug, shortCategoryName } from "@/lib/levels";
 
 const levelMap: Record<string, number> = {
   n1: 1, n2: 2, n3: 3, n4: 4, n5: 5,
@@ -39,6 +41,14 @@ function flattenQuestions(questions: Question[]): QuizItem[] {
   );
 }
 
+function rememberLastPlayed(last: LastPlayed) {
+  try {
+    window.localStorage.setItem(LAST_PLAYED_KEY, JSON.stringify(last));
+  } catch {
+    // Private mode or a full store: the home page simply offers no shortcut.
+  }
+}
+
 // Question text marks a word with <u>…</u>. Render that as an underline and
 // everything else as plain text.
 function MarkedText({ text }: { text: string }) {
@@ -52,22 +62,30 @@ function MarkedText({ text }: { text: string }) {
 
 function LoadingState() {
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-4 text-center">
-        <div
-          className="mb-5 h-12 w-12 animate-spin rounded-full border-4 border-blue-100 border-t-blue-600"
-          aria-hidden="true"
-        />
-        <p className="text-base font-medium text-gray-700">問題を読み込み中...</p>
-        <p className="mt-2 text-sm text-gray-500">通信状況によって数秒かかることがあります。</p>
+    <main className="mx-auto flex min-h-[70vh] max-w-2xl flex-col items-center justify-center px-4 text-center">
+      <div className="mb-6 flex gap-3" aria-hidden="true">
+        <span className="h-5 w-5 animate-hop rounded-full border-2 border-ink bg-mint" />
+        <span className="h-5 w-5 animate-hop rounded-full border-2 border-ink bg-sun [animation-delay:0.15s]" />
+        <span className="h-5 w-5 animate-hop rounded-full border-2 border-ink bg-berry [animation-delay:0.3s]" />
       </div>
-    </div>
+      <p className="font-bold">問題をえらんでいます</p>
+    </main>
   );
+}
+
+function resultMessage(correct: number, total: number): string {
+  if (total > 0 && correct === total) return "パーフェクト！";
+  const rate = total > 0 ? correct / total : 0;
+  if (rate >= 0.8) return "すばらしい！";
+  if (rate >= 0.5) return "いい調子！";
+  return "つぎはもっといける！";
 }
 
 function QuizContent({ categories }: { categories: Category[] }) {
   const params = useParams<{ level: string }>();
   const level = params.level;
+  const look = levelBySlug(level);
+  const fill = look?.fill ?? "bg-sun";
   const searchParams = useSearchParams();
   const categoryParam = searchParams.get("category");
   const categoryId = categoryParam ? Number(categoryParam) : null;
@@ -78,7 +96,7 @@ function QuizContent({ categories }: { categories: Category[] }) {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [showResult, setShowResult] = useState(false);
-  const [score, setScore] = useState({ correct: 0, total: 0 });
+  const [results, setResults] = useState<boolean[]>([]);
   const [loading, setLoading] = useState(true);
   const [voted, setVoted] = useState<string | null>(null);
   const [reported, setReported] = useState<"none" | "done" | "already" | "error" | "auth">("none");
@@ -88,7 +106,7 @@ function QuizContent({ categories }: { categories: Category[] }) {
     setCurrentIdx(0);
     setSelected(null);
     setShowResult(false);
-    setScore({ correct: 0, total: 0 });
+    setResults([]);
     setVoted(null);
     setReported("none");
   };
@@ -104,10 +122,19 @@ function QuizContent({ categories }: { categories: Category[] }) {
 
       if (categoryId) {
         const qs = await fetchQuestions(levelId, categoryId, QUESTION_COUNT);
-        resetSession(flattenQuestions(qs).slice(0, QUESTION_COUNT));
+        const nextItems = flattenQuestions(qs).slice(0, QUESTION_COUNT);
+        resetSession(nextItems);
+        if (look && nextItems.length > 0) {
+          rememberLastPlayed({
+            level: look.slug,
+            categoryId,
+            categoryName: nextItems[0].question.category_name,
+          });
+        }
         return;
       }
 
+      if (look) rememberLastPlayed({ level: look.slug });
       const levelQuestions = await fetchLevelQuestions(levelId, QUESTION_COUNT);
       if (levelQuestions.status === "ok") {
         resetSession(flattenQuestions(levelQuestions.questions).slice(0, QUESTION_COUNT));
@@ -119,12 +146,12 @@ function QuizContent({ categories }: { categories: Category[] }) {
           (category) => category.level_id === levelId && (category.reten ?? 0) > 0,
         ),
       ).slice(0, FALLBACK_CATEGORY_ATTEMPTS);
-      const results = await Promise.all(
+      const fetched = await Promise.all(
         fallbackCategories.map((category) =>
           fetchQuestions(levelId, category.id, QUESTIONS_PER_FALLBACK_CATEGORY),
         ),
       );
-      const fallbackQuestions = results.flat();
+      const fallbackQuestions = fetched.flat();
       resetSession(shuffle(flattenQuestions(fallbackQuestions)).slice(0, QUESTION_COUNT));
       return;
     } catch {
@@ -132,7 +159,7 @@ function QuizContent({ categories }: { categories: Category[] }) {
     } finally {
       setLoading(false);
     }
-  }, [levelId, categoryId, questionId, categories]);
+  }, [levelId, categoryId, questionId, categories, look]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -140,76 +167,17 @@ function QuizContent({ categories }: { categories: Category[] }) {
     });
   }, [loadQuestions]);
 
-  if (loading) return <LoadingState />;
-  if (items.length === 0) return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
-        <div className="rounded-xl border border-gray-200 bg-white p-8 shadow-sm">
-          <h1 className="text-xl font-bold text-gray-900">問題が見つかりません</h1>
-          <p className="mt-3 text-sm leading-6 text-gray-600">
-            一時的な通信失敗、またはアクセス集中により問題を取得できませんでした。
-          </p>
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <button
-              type="button"
-              onClick={loadQuestions}
-              className="rounded-lg bg-blue-600 px-5 py-3 font-medium text-white transition hover:bg-blue-700"
-            >
-              再読み込み
-            </button>
-            <Link
-              href={`/${level}`}
-              className="rounded-lg border border-gray-300 px-5 py-3 font-medium text-gray-700 transition hover:bg-gray-50"
-            >
-              カテゴリ選択に戻る
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-
   const current = items[currentIdx];
   const question = current?.question;
   const subQuestion = current?.subQuestion;
-
-  if (!question || !subQuestion) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="max-w-md mx-auto p-8 bg-white rounded-xl shadow-lg text-center">
-          <h2 className="text-2xl font-bold mb-4">結果</h2>
-          <p className="text-5xl font-bold text-blue-600 mb-2">{score.correct}/{score.total}</p>
-          <p className="text-gray-500 mb-6">正答率: {score.total > 0 ? Math.round((score.correct / score.total) * 100) : 0}%</p>
-          <div className="flex gap-3 justify-center">
-            <button onClick={loadQuestions} className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">もう一度</button>
-            <Link href={`/${level}`} className="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition">戻る</Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const finished = !loading && items.length > 0 && !current;
 
   const handleSelect = (key: string) => {
-    if (showResult) return;
+    if (showResult || !question || !subQuestion) return;
     setSelected(key);
     setShowResult(true);
-    setScore((prev) => ({
-      correct: prev.correct + (key === subQuestion.answer ? 1 : 0),
-      total: prev.total + 1,
-    }));
+    setResults((previous) => [...previous, key === subQuestion.answer]);
     recordAnswer(question.id, subQuestion.id, key);
-  };
-
-  const handleVote = async (vote: "good" | "bad") => {
-    if (voted) return;
-    setVoted(vote);
-    await submitVote(vote, question.id, String(subQuestion.id));
-  };
-
-  const handleReport = async () => {
-    if (!question || !subQuestion) return;
-    const result = await reportQuestion(question.id);
-    setReported(result === "ok" ? "done" : result === "already" ? "already" : result === "auth" ? "auth" : "error");
   };
 
   const handleNext = () => {
@@ -218,144 +186,230 @@ function QuizContent({ categories }: { categories: Category[] }) {
     setVoted(null);
     setReported("none");
     setCurrentIdx((index) => index + 1);
+    window.scrollTo({ top: 0 });
   };
 
-  const quizLabel = categoryParam ? question.category_name : "カテゴリ横断";
+  // 1-4 choose an option, Enter moves on: the whole round works from the keyboard.
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (loading || !subQuestion || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!showResult && subQuestion.select_answer.some((option) => option.key === event.key)) {
+      handleSelect(event.key);
+    } else if (showResult && event.key === "Enter") {
+      event.preventDefault();
+      handleNext();
+    }
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKeyDown(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+
+  if (loading) return <LoadingState />;
+
+  if (items.length === 0) {
+    return (
+      <main className="mx-auto flex min-h-[70vh] max-w-md flex-col items-center justify-center px-4 text-center">
+        <div className="card-pop w-full p-8">
+          <h1 className="font-display text-xl font-bold">問題をとってこられませんでした</h1>
+          <p className="mt-3 text-sm text-ink-soft">通信のぐあいかもしれません。もう一度ためしてみてください。</p>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
+            <button type="button" onClick={loadQuestions} className={`btn-pop px-5 py-3 ${fill}`}>
+              もう一度
+            </button>
+            <Link href={`/${level}`} className="btn-pop bg-card px-5 py-3">
+              カテゴリにもどる
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const correctCount = results.filter(Boolean).length;
+
+  if (finished || !question || !subQuestion) {
+    return (
+      <main className="mx-auto flex min-h-[70vh] max-w-md flex-col items-center justify-center px-4 text-center">
+        <div className="card-pop w-full animate-pop-in p-8">
+          <p className="font-display text-2xl font-bold">{resultMessage(correctCount, results.length)}</p>
+          <p className="mt-2 font-display text-7xl font-bold leading-none">
+            {correctCount}
+            <span className="text-3xl text-ink-soft">/{results.length}</span>
+          </p>
+          <ol className="mt-5 flex justify-center gap-1.5" aria-label="1問ごとの結果">
+            {results.map((ok, index) => (
+              <li
+                key={index}
+                className={`h-3.5 w-3.5 rounded-full border-2 border-ink ${ok ? "bg-mint" : "bg-berry"}`}
+              >
+                <span className="sr-only">{ok ? "正解" : "不正解"}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-8 flex flex-col gap-3">
+            <button type="button" onClick={loadQuestions} className={`btn-pop px-6 py-4 text-lg ${fill}`}>
+              もう10問
+            </button>
+            <Link href={`/${level}`} className="btn-pop bg-card px-6 py-3">
+              カテゴリをえらぶ
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const handleVote = async (vote: "good" | "bad") => {
+    if (voted) return;
+    setVoted(vote);
+    await submitVote(vote, question.id, String(subQuestion.id));
+  };
+
+  const handleReport = async () => {
+    const result = await reportQuestion(question.id);
+    setReported(result === "ok" ? "done" : result === "already" ? "already" : result === "auth" ? "auth" : "error");
+  };
+
+  const answeredCorrectly = showResult && selected === subQuestion.answer;
+  const quizLabel = categoryParam ? shortCategoryName(question.category_name) : "ランダム";
+  const isLast = currentIdx + 1 >= items.length;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-2xl mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-6">
-          <Link href={`/${level}`} className="text-blue-600 hover:underline text-sm">&larr; 戻る</Link>
-          <span className="text-sm text-gray-500">
-            {score.correct}/{score.total} 正解 ・ {currentIdx + 1}/{items.length}
-          </span>
-        </div>
-
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
-          <p className="text-sm text-gray-500 mb-2">{quizLabel}</p>
-          <p className="text-gray-700 mb-4 whitespace-pre-wrap">
-            <MarkedText text={question.sentence} />
-          </p>
-          {question.prerequisites && (
-            <div className="bg-gray-50 rounded-lg p-4 mb-4 text-sm text-gray-600 whitespace-pre-wrap">
-              <MarkedText text={question.prerequisites} />
-            </div>
-          )}
-          {subQuestion.prerequisites && subQuestion.prerequisites !== question.prerequisites && (
-            <div className="bg-gray-50 rounded-lg p-4 mb-4 text-sm text-gray-600 whitespace-pre-wrap">
-              <MarkedText text={subQuestion.prerequisites} />
-            </div>
-          )}
-          {subQuestion.sentence && (
-            <p className="font-medium text-gray-900 text-lg whitespace-pre-wrap">
-              <MarkedText text={subQuestion.sentence} />
-            </p>
-          )}
-        </div>
-
-        <div className="grid gap-3">
-          {subQuestion.select_answer.map((sa) => {
-            let style = "bg-white border-gray-200 text-gray-900 hover:border-blue-400";
-            if (showResult) {
-              if (sa.key === subQuestion.answer) style = "bg-green-50 border-green-500 text-green-900";
-              else if (sa.key === selected) style = "bg-red-50 border-red-500 text-red-900";
-              else style = "bg-gray-50 border-gray-200 text-gray-500";
-            } else if (sa.key === selected) {
-              style = "bg-blue-50 border-blue-500 text-gray-900";
-            }
-
-            return (
-              <button
-                key={sa.key}
-                type="button"
-                onClick={() => handleSelect(sa.key)}
-                disabled={showResult}
-                className={`w-full text-left p-4 rounded-lg border-2 transition ${style}`}
-              >
-                <span className="font-medium mr-3">{sa.key}.</span>
-                <MarkedText text={sa.value} />
-              </button>
-            );
+    <main className={`mx-auto max-w-2xl px-4 pt-2 ${showResult ? "pb-40" : "pb-16"}`}>
+      <div className="mb-5 flex items-center gap-3">
+        <Link
+          href={`/${level}`}
+          aria-label="やめてカテゴリにもどる"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-card text-lg shadow-pop-sm"
+        >
+          <CloseIcon />
+        </Link>
+        <ol className="flex flex-1 gap-1.5" aria-label={`${items.length}問中${currentIdx + 1}問目`}>
+          {items.map((_, index) => {
+            const result = results[index];
+            const tone =
+              result === true ? "bg-mint" : result === false ? "bg-berry" : index === currentIdx ? fill : "bg-card";
+            return <li key={index} className={`h-3 flex-1 rounded-full border-2 border-ink ${tone}`} />;
           })}
-        </div>
+        </ol>
+        <span className="font-display text-sm font-bold tabular-nums">
+          {currentIdx + 1}/{items.length}
+        </span>
+      </div>
 
-        {showResult && (
-          <div className="mt-6">
-            <div className="flex items-center justify-between">
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleVote("good")}
-                  disabled={!!voted}
-                  className={`px-3 py-2 rounded-lg text-sm transition ${
-                    voted === "good"
-                      ? "bg-green-100 text-green-700 border border-green-300"
-                      : voted
-                      ? "bg-gray-100 text-gray-400"
-                      : "bg-gray-100 text-gray-600 hover:bg-green-50 hover:text-green-700"
-                  }`}
-                >
-                  👍 良問
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleVote("bad")}
-                  disabled={!!voted}
-                  className={`px-3 py-2 rounded-lg text-sm transition ${
-                    voted === "bad"
-                      ? "bg-red-100 text-red-700 border border-red-300"
-                      : voted
-                      ? "bg-gray-100 text-gray-400"
-                      : "bg-gray-100 text-gray-600 hover:bg-red-50 hover:text-red-700"
-                  }`}
-                >
-                  👎 問題あり
-                </button>
-                {voted && <span className="text-xs text-gray-400 self-center ml-1">送信済み</span>}
-              </div>
-              <button
-                type="button"
-                onClick={handleNext}
-                className="px-8 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-lg"
-              >
-                {currentIdx + 1 >= items.length ? "結果を見る" : "次の問題 →"}
-              </button>
-            </div>
-            <div className="mt-3 flex justify-center">
-              {reported === "none" && (
-                <button
-                  type="button"
-                  onClick={handleReport}
-                  className="text-xs text-gray-400 hover:text-red-500 transition"
-                  title="この問題に誤りがあれば報告"
-                >
-                  ⚑ 問題を報告
-                </button>
-              )}
-              {reported === "done" && (
-                <span className="text-xs text-green-600">✓ 報告しました（ご協力ありがとうございます）</span>
-              )}
-              {reported === "already" && (
-                <span className="text-xs text-gray-500">この問題はすでに報告済みです</span>
-              )}
-              {reported === "auth" && (
-                <span className="text-xs text-gray-500">報告にはログインが必要です</span>
-              )}
-              {reported === "error" && (
-                <span className="text-xs text-red-500">報告に失敗しました</span>
-              )}
-            </div>
+      <section key={`${question.id}-${subQuestion.id}`} className="card-pop mb-5 animate-pop-in p-5">
+        <p className="mb-3 inline-block rounded-full border-2 border-ink px-3 py-0.5 text-xs font-bold">
+          {look?.name} {quizLabel}
+        </p>
+        <p className="mb-4 whitespace-pre-wrap text-sm text-ink-soft">
+          <MarkedText text={question.sentence} />
+        </p>
+        {question.prerequisites && (
+          <div className="mb-4 whitespace-pre-wrap rounded-2xl bg-paper p-4 text-[15px] leading-8">
+            <MarkedText text={question.prerequisites} />
           </div>
         )}
+        {subQuestion.prerequisites && subQuestion.prerequisites !== question.prerequisites && (
+          <div className="mb-4 whitespace-pre-wrap rounded-2xl bg-paper p-4 text-[15px] leading-8">
+            <MarkedText text={subQuestion.prerequisites} />
+          </div>
+        )}
+        {subQuestion.sentence && (
+          <p className="whitespace-pre-wrap text-lg font-bold leading-8">
+            <MarkedText text={subQuestion.sentence} />
+          </p>
+        )}
+      </section>
+
+      <div className="grid gap-3">
+        {subQuestion.select_answer.map((option) => {
+          const isAnswer = option.key === subQuestion.answer;
+          const isChosen = option.key === selected;
+          let tone = "bg-card";
+          if (showResult) {
+            if (isAnswer) tone = "bg-mint";
+            else if (isChosen) tone = "bg-berry animate-wiggle";
+            else tone = "bg-card opacity-55";
+          }
+          return (
+            <button
+              key={option.key}
+              type="button"
+              onClick={() => handleSelect(option.key)}
+              disabled={showResult}
+              aria-pressed={showResult && (isAnswer || isChosen)}
+              className={`btn-pop w-full justify-start gap-3 px-4 py-4 text-left font-normal ${tone}`}
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-card font-display font-bold">
+                {showResult && isAnswer ? <CheckIcon /> : showResult && isChosen ? <CloseIcon /> : option.key}
+              </span>
+              <span className="min-w-0 leading-7">
+                <MarkedText text={option.value} />
+              </span>
+            </button>
+          );
+        })}
       </div>
-    </div>
+
+      {showResult && (
+        <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-soft">
+          <span>この問題は？</span>
+          <button
+            type="button"
+            onClick={() => handleVote("good")}
+            disabled={!!voted}
+            className={`underline-offset-4 hover:underline ${voted === "good" ? "font-bold text-ink" : ""}`}
+          >
+            よかった
+          </button>
+          <button
+            type="button"
+            onClick={() => handleVote("bad")}
+            disabled={!!voted}
+            className={`underline-offset-4 hover:underline ${voted === "bad" ? "font-bold text-ink" : ""}`}
+          >
+            いまいち
+          </button>
+          {reported === "none" && (
+            <button type="button" onClick={handleReport} className="underline-offset-4 hover:underline">
+              まちがいを報告
+            </button>
+          )}
+          <span aria-live="polite">
+            {voted && reported === "none" && "ありがとう！"}
+            {reported === "done" && "報告しました。ありがとう！"}
+            {reported === "already" && "この問題は報告ずみです"}
+            {reported === "auth" && "報告にはログインが必要です"}
+            {reported === "error" && "報告できませんでした"}
+          </span>
+        </div>
+      )}
+
+      {showResult && (
+        <div
+          className={`fixed inset-x-0 bottom-0 z-10 border-t-2 border-ink pb-[env(safe-area-inset-bottom)] ${
+            answeredCorrectly ? "bg-ok-soft" : "bg-no-soft"
+          }`}
+        >
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 px-4 py-4">
+            <p className="font-display text-xl font-bold" aria-live="polite">
+              {answeredCorrectly ? "せいかい！" : `ざんねん、正解は ${subQuestion.answer}`}
+            </p>
+            <button type="button" onClick={handleNext} className={`btn-pop shrink-0 px-6 py-3 text-lg ${fill}`}>
+              {isLast ? "結果を見る" : "つぎへ"}
+              <ArrowRightIcon />
+            </button>
+          </div>
+        </div>
+      )}
+    </main>
   );
 }
 
 export default function QuizClient({ categories }: { categories: Category[] }) {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">読み込み中...</div>}>
+    <Suspense fallback={<LoadingState />}>
       <QuizContent categories={categories} />
     </Suspense>
   );

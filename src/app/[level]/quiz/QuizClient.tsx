@@ -13,6 +13,7 @@ import {
   Question,
   SubQuestion,
 } from "@/lib/api";
+import AdSlot from "@/components/AdSlot";
 import { ArrowRightIcon, CheckIcon, CloseIcon } from "@/components/icons";
 import { LAST_PLAYED_KEY, LastPlayed, levelBySlug, shortCategoryName } from "@/lib/levels";
 
@@ -256,6 +257,7 @@ function QuizContent({ categories }: { categories: Category[] }) {
             </Link>
           </div>
         </div>
+        <AdSlot className="mt-8 text-left" />
       </main>
     );
   }

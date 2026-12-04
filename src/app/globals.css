@@ -114,6 +114,12 @@ h3 {
   }
 }
 
+/* An ad AdSense could not fill, or could not load at all, would leave an empty box under its label. */
+.ad-slot:has(ins[data-ad-status="unfilled"]),
+html[data-ads-blocked] .ad-slot {
+  display: none;
+}
+
 :focus-visible {
   outline: 3px solid var(--color-grape);
   outline-offset: 3px;

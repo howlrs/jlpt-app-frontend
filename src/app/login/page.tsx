@@ -2,9 +2,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signin, signup } from "@/lib/api";
+import { useAuth } from "@/components/AuthProvider";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { signedIn } = useAuth();
   const [tab, setTab] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -17,7 +19,7 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      await signin(email, password);
+      signedIn(await signin(email, password));
       const back = sessionStorage.getItem("login_redirect") || "/";
       sessionStorage.removeItem("login_redirect");
       router.replace(back);
@@ -42,7 +44,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await signup(email, password);
-      await signin(email, password);
+      signedIn(await signin(email, password));
       const back = sessionStorage.getItem("login_redirect") || "/";
       sessionStorage.removeItem("login_redirect");
       router.replace(back);

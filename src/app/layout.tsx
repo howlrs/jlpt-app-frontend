@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import Script from "next/script";
 import "./globals.css";
+import { AuthProvider } from "@/components/AuthProvider";
 import UserNav from "@/components/UserNav";
+import { ADSENSE_CLIENT, ADS_ENABLED } from "@/lib/ads";
 import { fetchQuestionCountLabel } from "@/lib/api";
 
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
@@ -59,6 +61,8 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: "/",
     },
     manifest: "/manifest.json",
+    // Lets AdSense verify the site without running its script for every visitor.
+    ...(ADS_ENABLED ? { other: { "google-adsense-account": ADSENSE_CLIENT } } : {}),
   };
 }
 
@@ -127,8 +131,10 @@ export default async function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(courseJsonLd) }}
         />
-        <UserNav />
-        {children}
+        <AuthProvider>
+          <UserNav />
+          {children}
+        </AuthProvider>
       </body>
     </html>
   );

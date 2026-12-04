@@ -192,6 +192,8 @@ export interface AuthUser {
   user_id: string;
   email: string;
   role: string | null;
+  /** Bought "no ads" (as of when the sign-in was issued; /api/billing/status refreshes it). */
+  ad_free: boolean;
 }
 
 export async function signup(email: string, password: string): Promise<void> {
@@ -219,10 +221,11 @@ export async function signin(email: string, password: string): Promise<AuthUser>
   }
   const json = await res.json();
   const data = json.data;
-  const user = {
+  const user: AuthUser = {
     user_id: data?.user_id ?? "",
     email: data?.email ?? "",
     role: data?.role ?? null,
+    ad_free: data?.ad_free === true,
   };
   rememberSignedIn(user);
   return user;
@@ -253,7 +256,7 @@ export async function fetchAuthMe(): Promise<AuthUser | null> {
       });
       if (!res.ok) return null;
       const data = await res.json();
-      return data.data ?? null;
+      return data.data ? { ...data.data, ad_free: data.data.ad_free === true } : null;
     } catch {
       return null;
     }
@@ -268,6 +271,88 @@ export async function logout(): Promise<void> {
     method: "POST",
     credentials: "include",
   }).catch(() => {});
+}
+
+// "No ads" purchase (Stripe Checkout, cookie-based auth)
+
+export interface AdFreeOffer {
+  available: boolean;
+  /** In the currency's smallest unit (yen for JPY). */
+  amount?: number;
+  currency?: string;
+}
+
+export async function fetchAdFreeOffer(): Promise<AdFreeOffer> {
+  try {
+    const res = await fetch(
+      `${API_BASE}/api/billing/offer`,
+      typeof window === "undefined" ? { next: { revalidate: 3600 } } : { cache: "no-store" },
+    );
+    if (!res.ok) return { available: false };
+    const data = await res.json();
+    return data.data ?? { available: false };
+  } catch {
+    return { available: false };
+  }
+}
+
+/** "¥480" for 480 JPY, "$4.80" for 480 USD. */
+export function formatPrice(amount: number, currency: string): string {
+  const format = new Intl.NumberFormat("ja-JP", { style: "currency", currency: currency.toUpperCase() });
+  const digits = format.resolvedOptions().maximumFractionDigits ?? 0;
+  return format.format(amount / 10 ** digits);
+}
+
+export type CheckoutResult =
+  | { status: "redirect"; url: string }
+  | { status: "auth" | "already" | "unavailable" | "error" };
+
+export async function startAdFreeCheckout(): Promise<CheckoutResult> {
+  try {
+    const res = await fetch(`${API_BASE}/api/billing/checkout`, { method: "POST", credentials: "include" });
+    if (res.status === 401) return { status: "auth" };
+    if (res.status === 409) return { status: "already" };
+    if (res.status === 503) return { status: "unavailable" };
+    if (!res.ok) return { status: "error" };
+    const data = await res.json();
+    const url: unknown = data.data?.url;
+    return typeof url === "string" && url.startsWith("https://") ? { status: "redirect", url } : { status: "error" };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+export type ConfirmResult = "ad_free" | "pending" | "auth" | "forbidden" | "error";
+
+export async function confirmAdFree(sessionId: string): Promise<ConfirmResult> {
+  try {
+    const res = await fetch(`${API_BASE}/api/billing/confirm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ session_id: sessionId }),
+    });
+    if (res.status === 401) return "auth";
+    if (res.status === 403) return "forbidden";
+    if (!res.ok) return "error";
+    const data = await res.json();
+    if (data.data?.ad_free === true) return "ad_free";
+    return data.data?.pending === true ? "pending" : "error";
+  } catch {
+    return "error";
+  }
+}
+
+/** What the server has on record for the signed-in account; null when that cannot be read. */
+export async function fetchAdFreeStatus(): Promise<boolean | null> {
+  try {
+    const res = await fetch(`${API_BASE}/api/billing/status`, { credentials: "include" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.data?.ad_free === true;
+  } catch {
+    return null;
+  }
 }
 
 // User API (cookie-based auth)

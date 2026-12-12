@@ -348,13 +348,15 @@ export interface BadQuestion {
   good_count: number;
   bad_count: number;
   bad_rate: number;
+  /** In the set learners are given now; the rest were withdrawn and are kept for reference. */
+  served: boolean;
   level_name: string;
   prerequisites: string | null;
   sub_questions: SubQuestion[];
   generated_by: string | null;
 }
 
-type VoteCounts = Pick<BadQuestion, "good_count" | "bad_count" | "bad_rate">;
+type VoteCounts = Pick<BadQuestion, "good_count" | "bad_count" | "bad_rate" | "served">;
 type BadQuestionRow = VoteCounts & {
   question: Omit<BadQuestion, keyof VoteCounts> | { id: string; error: string };
 };

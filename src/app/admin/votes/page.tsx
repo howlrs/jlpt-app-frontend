@@ -209,6 +209,13 @@ export default function AdminVotesPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
                         <p className="text-sm text-gray-500">{q.category_name} / {q.level_name}</p>
+                        <span
+                          className={`inline-block px-1.5 py-0.5 text-xs rounded ${
+                            q.served ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"
+                          }`}
+                        >
+                          {q.served ? "出題中" : "出題していない"}
+                        </span>
                         {q.generated_by && (
                           <span className="inline-block px-1.5 py-0.5 text-xs bg-purple-100 text-purple-700 rounded">
                             {q.generated_by}

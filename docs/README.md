@@ -56,6 +56,11 @@ cd jlpt-app-frontend
 
 Cloud Runへのデプロイ時、Dockerfileによるマルチステージビルドが実行される（`output: 'standalone'`）。
 
+### ランタイムと依存の版
+
+- Node.js は LTS の `node:26-alpine`（サポートは 2029-04-30 まで）。
+- TypeScript は 6 系、ESLint は 9 系に留めている。`eslint-config-next` 16.5 が TypeScript 7 に、同梱の `eslint-plugin-react` などが ESLint 10 に対応していないため（2026-12 時点）。対応版が出たら上げる。
+
 ### deploy.sh の品質ゲート
 
 `deploy.sh` は以下のチェックを自動実行する:

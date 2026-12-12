@@ -46,6 +46,8 @@ export default function AdminDashboardPage() {
     return <div className="flex items-center justify-center py-20 text-red-500">{error}</div>;
   }
 
+  const totalQuestions = stats?.levels.reduce((sum, level) => sum + level.total_questions, 0);
+  const goodRate = summary?.total_votes ? `${((summary.good_count / summary.total_votes) * 100).toFixed(1)}%` : "-";
   const maxTotal = stats?.levels ? Math.max(...stats.levels.map((l) => l.total_questions), 1) : 1;
 
   return (
@@ -53,9 +55,9 @@ export default function AdminDashboardPage() {
       <h2 className="text-2xl font-bold text-gray-800 mb-6">ダッシュボード</h2>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        <StatCard label="総問題数" value={summary?.total_questions?.toLocaleString() ?? "-"} />
+        <StatCard label="総問題数" value={totalQuestions?.toLocaleString() ?? "-"} />
         <StatCard label="総投票数" value={summary?.total_votes?.toLocaleString() ?? "-"} />
-        <StatCard label="良問率" value={summary?.good_rate != null ? `${(summary.good_rate * 100).toFixed(1)}%` : "-"} />
+        <StatCard label="良問率" value={goodRate} />
         <StatCard label="問題ある問題" value={summary?.bad_questions_count?.toLocaleString() ?? "-"} color="red" />
       </div>
 

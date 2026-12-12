@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { fetchAuthMe, logout } from "@/lib/api";
+import { AuthUser, fetchAuthMe, logout, onAuthChange } from "@/lib/api";
 
 export default function UserNav() {
   const router = useRouter();
@@ -25,7 +25,7 @@ export default function UserNav() {
       }
     }
 
-    fetchAuthMe().then((u) => {
+    const show = (u: AuthUser | null) => {
       if (u) {
         const userData = { email: u.email };
         setUser(userData);
@@ -34,13 +34,13 @@ export default function UserNav() {
         setUser(null);
         sessionStorage.removeItem("auth_user");
       }
-    });
+    };
+    fetchAuthMe().then(show);
+    return onAuthChange(show);
   }, []);
 
   const handleLogout = async () => {
     await logout();
-    setUser(null);
-    sessionStorage.removeItem("auth_user");
     router.push("/");
   };
 

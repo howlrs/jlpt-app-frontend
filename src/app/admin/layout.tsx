@@ -6,24 +6,25 @@ import { fetchAuthMe, logout } from "@/lib/api";
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [authState, setAuthState] = useState<"loading" | "authed" | "denied">("loading");
+  const isLoginPage = pathname === "/admin/login";
+  // The answer belongs to the page it was asked for. Reading it for the next page would
+  // mount that page, unmount it for its own check and mount it again, loading its data twice.
+  const [checked, setChecked] = useState<{ pathname: string; allowed: boolean } | null>(null);
 
   useEffect(() => {
-    if (pathname === "/admin/login") {
-      setAuthState("authed");
-      return;
-    }
-
-    setAuthState("loading");
+    if (isLoginPage) return;
+    let active = true;
     fetchAuthMe().then((user) => {
-      if (user && user.role === "admin") {
-        setAuthState("authed");
-      } else {
-        setAuthState("denied");
-        router.replace("/admin/login");
-      }
+      if (!active) return;
+      const allowed = user?.role === "admin";
+      setChecked({ pathname, allowed });
+      if (!allowed) router.replace("/admin/login");
     });
-  }, [pathname, router]);
+    return () => {
+      active = false;
+      setChecked(null);
+    };
+  }, [pathname, isLoginPage, router]);
 
   const handleLogout = async () => {
     await logout();
@@ -31,15 +32,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   };
 
   // 認証確認完了まで、またはアクセス拒否時は子コンポーネントを一切レンダリングしない
-  if (authState !== "authed") {
+  const current = checked?.pathname === pathname ? checked : null;
+  if (!isLoginPage && !current?.allowed) {
     return (
       <div className="min-h-screen flex items-center justify-center text-gray-500">
-        {authState === "loading" ? "読み込み中..." : "リダイレクト中..."}
+        {current ? "リダイレクト中..." : "読み込み中..."}
       </div>
     );
   }
-
-  const isLoginPage = pathname === "/admin/login";
 
   return (
     <div className="min-h-screen bg-gray-50">

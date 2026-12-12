@@ -194,6 +194,21 @@ export interface AuthUser {
   role: string | null;
 }
 
+// The header stays mounted across pages, so it is told when someone signs in or out.
+type AuthListener = (user: AuthUser | null) => void;
+const authListeners = new Set<AuthListener>();
+
+export function onAuthChange(listener: AuthListener): () => void {
+  authListeners.add(listener);
+  return () => {
+    authListeners.delete(listener);
+  };
+}
+
+function announceAuth(user: AuthUser | null): void {
+  authListeners.forEach((listener) => listener(user));
+}
+
 export async function signup(email: string, password: string): Promise<void> {
   const res = await fetch(`${API_BASE}/api/signup`, {
     method: "POST",
@@ -225,6 +240,7 @@ export async function signin(email: string, password: string): Promise<AuthUser>
     role: data?.role ?? null,
   };
   rememberSignedIn(user);
+  announceAuth(user);
   return user;
 }
 
@@ -268,6 +284,7 @@ export async function logout(): Promise<void> {
     method: "POST",
     credentials: "include",
   }).catch(() => {});
+  announceAuth(null);
 }
 
 // User API (cookie-based auth)
@@ -311,10 +328,16 @@ export async function fetchMistakes(limit = 20) {
 
 // Admin API (cookie-based auth)
 
+// Stored questions name their level as "n5" or "N5"; the admin pages use "N5".
+function upperLevelNames<T extends { level_name: string }>(levels: T[]): T[] {
+  return levels.map((level) => ({ ...level, level_name: level.level_name.toUpperCase() }));
+}
+
 export interface VoteSummary {
-  total_questions: number;
   total_votes: number;
-  good_rate: number;
+  total_questions_voted: number;
+  good_count: number;
+  bad_count: number;
   bad_questions_count: number;
 }
 
@@ -330,6 +353,11 @@ export interface BadQuestion {
   sub_questions: SubQuestion[];
   generated_by: string | null;
 }
+
+type VoteCounts = Pick<BadQuestion, "good_count" | "bad_count" | "bad_rate">;
+type BadQuestionRow = VoteCounts & {
+  question: Omit<BadQuestion, keyof VoteCounts> | { id: string; error: string };
+};
 
 export interface LevelStats {
   level_id: number;
@@ -359,8 +387,10 @@ export async function adminFetchBadQuestions(): Promise<BadQuestion[]> {
     credentials: "include",
   });
   if (!res.ok) throw new Error("Failed to fetch bad questions");
-  const data = await res.json();
-  return data.data ?? data;
+  const { data }: { data: BadQuestionRow[] } = await res.json();
+  // Votes outlive their question. A deleted one leaves nothing to review.
+  const rows = data.flatMap(({ question, ...votes }) => ("error" in question ? [] : [{ ...question, ...votes }]));
+  return upperLevelNames(rows);
 }
 
 export async function adminDeleteQuestion(questionId: string): Promise<boolean> {
@@ -388,8 +418,8 @@ export async function adminFetchStats(): Promise<AdminStats> {
     credentials: "include",
   });
   if (!res.ok) throw new Error("Failed to fetch stats");
-  const data = await res.json();
-  return data.data ?? data;
+  const { data }: { data: AdminStats } = await res.json();
+  return { levels: upperLevelNames(data.levels) };
 }
 
 // Coverage API
@@ -419,6 +449,6 @@ export async function adminFetchCoverage(): Promise<CoverageStats> {
     credentials: "include",
   });
   if (!res.ok) throw new Error("Failed to fetch coverage");
-  const data = await res.json();
-  return data.data ?? data;
+  const { data }: { data: CoverageStats } = await res.json();
+  return { levels: upperLevelNames(data.levels) };
 }

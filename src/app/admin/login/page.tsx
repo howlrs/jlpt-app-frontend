@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { signin } from "@/lib/api";
+import { authFailureMessage, signin } from "@/lib/api";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -21,8 +21,8 @@ export default function AdminLoginPage() {
         return;
       }
       router.replace("/admin");
-    } catch {
-      setError("メールアドレスまたはパスワードが正しくありません");
+    } catch (err) {
+      setError(authFailureMessage(err, "メールアドレスまたはパスワードが正しくありません"));
     } finally {
       setLoading(false);
     }

@@ -1,8 +1,7 @@
 import type { NextConfig } from "next";
+import { BACKEND_URL } from "./src/lib/backend";
 
-const backendUrl =
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://backend-652691189545.asia-northeast1.run.app";
+const backendUrl = BACKEND_URL;
 
 const nextConfig: NextConfig = {
   output: 'standalone',
@@ -22,9 +21,11 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: '/:path*(ico|svg|png|jpg|jpeg|webp|json)',
+        // These files keep their names when they change, so they must be revalidated.
+        // /_next/static is content-hashed and gets its own immutable header from Next.
+        source: '/:file(favicon\\.ico|icon\\.svg|icon-192\\.png|icon-512\\.png)',
         headers: [
-          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+          { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
         ],
       },
     ];

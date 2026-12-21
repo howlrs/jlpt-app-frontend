@@ -1,45 +1,17 @@
 import Link from "next/link";
 import ResumeCard from "@/components/ResumeCard";
 import { ArrowRightIcon, PlayIcon } from "@/components/icons";
+import { fetchMetaForPrerender, questionCountsByLevel } from "@/lib/api";
 import { LEVELS } from "@/lib/levels";
 
 // Question counts come from /api/meta; the set changes only when the backend is redeployed.
 export const revalidate = 3600;
 
-interface CategoryMeta {
-  id: number;
-  level_id: number;
-  name: string;
-  reten: number;
-}
-
-interface MetaResponse {
-  data?: {
-    categories?: CategoryMeta[];
-  };
-}
-
-async function fetchLevelCounts(): Promise<Record<number, number>> {
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "https://backend-652691189545.asia-northeast1.run.app";
-  try {
-    const res = await fetch(`${apiBase}/api/meta`, {
-      next: { revalidate: 3600 },
-    });
-    if (!res.ok) return {};
-    const json: MetaResponse = await res.json();
-    const cats = json.data?.categories ?? [];
-    const counts: Record<number, number> = {};
-    for (const c of cats) {
-      counts[c.level_id] = (counts[c.level_id] ?? 0) + (c.reten ?? 0);
-    }
-    return counts;
-  } catch {
-    return {};
-  }
-}
-
 export default async function Home() {
-  const levelCounts = await fetchLevelCounts();
+  // A failed meta fetch throws during regeneration (the last good page keeps being served),
+  // and only the build itself falls back to a page without counts.
+  const meta = await fetchMetaForPrerender();
+  const levelCounts = meta ? questionCountsByLevel(meta) : {};
   const totalCount = Object.values(levelCounts).reduce((sum, count) => sum + count, 0);
 
   return (
@@ -56,8 +28,6 @@ export default async function Home() {
           登録はいりません。
         </p>
       </section>
-
-      <ResumeCard />
 
       <section aria-label="レベルをえらぶ">
         <ul className="grid gap-4">
@@ -96,6 +66,9 @@ export default async function Home() {
           })}
         </ul>
       </section>
+
+      {/* Below the list on purpose: it appears after hydration, and above the list it pushed the level buttons down. */}
+      <ResumeCard />
 
       <footer className="mt-14 text-center text-sm text-ink-soft">
         <p>日本語能力試験（JLPT）対策の非公式アプリです</p>

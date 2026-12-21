@@ -49,7 +49,15 @@ if ! grep -q "NEXT_PUBLIC_API_URL=" .env.local; then
     exit 1
 fi
 
-# 3. ローカルビルドで型エラー・構文エラーを事前検知
+# 3. Lint (next build は lint を実行しない) とローカルビルドで型エラー・構文エラーを事前検知
+echo "--- Pre-deploy: Lint ---"
+if ! npm run lint; then
+    echo "ERROR: lint に失敗しました。デプロイを中止します"
+    exit 1
+fi
+echo "--- Lint OK ---"
+echo ""
+
 echo "--- Pre-deploy: TypeScript ビルドチェック ---"
 if ! npm run build; then
     echo "ERROR: ビルドが失敗しました。デプロイを中止します"
@@ -58,9 +66,9 @@ fi
 echo "--- ビルドチェック OK ---"
 echo ""
 
-# 4. バックエンドの疎通確認
+# 4. バックエンドの疎通確認 (curl が失敗しても -w が 000 を出力する。|| true は set -e で止まらないため)
 echo "--- Pre-deploy: バックエンド疎通確認 ---"
-BACKEND_HEALTH=$(curl -s -o /dev/null -w "%{http_code}" "${BACKEND_URL}/api/meta" --max-time 10 || echo "000")
+BACKEND_HEALTH=$(curl -s -o /dev/null -w "%{http_code}" "${BACKEND_URL}/api/meta" --max-time 10 || true)
 if [ "${BACKEND_HEALTH}" != "200" ]; then
     echo "WARNING: バックエンド ${BACKEND_URL}/api/meta が応答しません (HTTP ${BACKEND_HEALTH})"
     echo "  デプロイ後にフロントエンドのAPI呼び出しが失敗する可能性があります"
@@ -102,7 +110,7 @@ echo "--- Post-deploy: ヘルスチェック ---"
 sleep 5  # Cloud Run の起動待ち
 
 # フロントエンドのHTML応答確認
-FRONTEND_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${SERVICE_URL}" --max-time 15 || echo "000")
+FRONTEND_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${SERVICE_URL}" --max-time 15 || true)
 if [ "${FRONTEND_STATUS}" != "200" ]; then
     echo "WARNING: フロントエンド ${SERVICE_URL} が HTTP ${FRONTEND_STATUS} を返しました"
 else
@@ -110,7 +118,7 @@ else
 fi
 
 # API経由の問題取得確認（rewritesが正しく動作するかの検証）
-API_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${SERVICE_URL}/api/meta" --max-time 15 || echo "000")
+API_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${SERVICE_URL}/api/meta" --max-time 15 || true)
 if [ "${API_STATUS}" != "200" ]; then
     echo "WARNING: API proxy ${SERVICE_URL}/api/meta が HTTP ${API_STATUS} を返しました"
     echo "  Next.js rewrites の設定を確認してください"

@@ -1,8 +1,8 @@
 "use client";
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { fetchHistory } from "@/lib/api";
+import LoadFailure from "@/components/LoadFailure";
+import { fetchHistory, isAuthError } from "@/lib/api";
 
 interface HistoryItem {
   id: string;
@@ -17,28 +17,45 @@ function shortId(id: string): string {
   return id.slice(0, 8);
 }
 
+type HistoryState =
+  | { status: "loading" }
+  | { status: "ready"; history: HistoryItem[] }
+  | { status: "auth" }
+  | { status: "error" };
+
 export default function HistoryPage() {
-  const router = useRouter();
-  const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState<HistoryState>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
   const [visited, setVisited] = useState<Set<string>>(new Set());
 
   useEffect(() => {
+    let active = true;
     fetchHistory(50)
       .then((data) => {
-        setHistory(data);
-        setLoading(false);
+        if (active) setState({ status: "ready", history: data });
       })
-      .catch(() => {
-        setLoading(false);
+      .catch((error) => {
+        if (active) setState({ status: isAuthError(error) ? "auth" : "error" });
       });
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
 
-    // Restore visited state from localStorage
-    try {
-      const saved = localStorage.getItem("visited_questions");
-      if (saved) setVisited(new Set(JSON.parse(saved)));
-    } catch {}
-  }, [router]);
+  // Restore visited state from localStorage
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        const saved = localStorage.getItem("visited_questions");
+        if (saved) setVisited(new Set(JSON.parse(saved)));
+      } catch {}
+    });
+  }, []);
+
+  const retry = () => {
+    setState({ status: "loading" });
+    setAttempt((count) => count + 1);
+  };
 
   const markVisited = (questionId: string) => {
     setVisited((prev) => {
@@ -49,8 +66,13 @@ export default function HistoryPage() {
     });
   };
 
-  if (loading) return <div className="text-center py-12 text-ink-soft">読み込み中...</div>;
+  if (state.status === "loading") return <div className="text-center py-12 text-ink-soft">読み込み中...</div>;
 
+  if (state.status === "auth" || state.status === "error") {
+    return <LoadFailure kind={state.status} redirectTo="/mypage/history" onRetry={retry} />;
+  }
+
+  const history = state.history;
   if (history.length === 0) {
     return (
       <div className="text-center py-12 text-ink-soft">
@@ -68,7 +90,7 @@ export default function HistoryPage() {
         return (
           <Link
             key={item.id || i}
-            href={`/${item.level_slug}/quiz?question_id=${item.question_id}`}
+            href={`/${item.level_slug}/quiz?question_id=${encodeURIComponent(item.question_id)}`}
             onClick={() => markVisited(item.question_id)}
             className={`block rounded-lg border p-4 transition-colors ${
               isVisited
@@ -82,15 +104,15 @@ export default function HistoryPage() {
                   {item.level_name}
                 </span>
                 <span className="text-ink-soft">/</span>
-                <span className={`text-sm ${isVisited ? "text-ink-soft" : "text-ink-soft"}`}>
+                <span className="text-sm text-ink-soft">
                   {item.category_name}
                 </span>
               </div>
               <div className="flex items-center gap-3">
-                <code className={`text-xs font-mono ${isVisited ? "text-ink-soft" : "text-ink-soft"}`}>
+                <code className="text-xs font-mono text-ink-soft">
                   #{shortId(item.question_id)}
                 </code>
-                <span className={`text-xs ${isVisited ? "text-ink-soft" : "text-ink-soft"}`}>
+                <span className="text-xs text-ink-soft">
                   {new Date(item.created_at).toLocaleDateString("ja-JP")}
                 </span>
               </div>

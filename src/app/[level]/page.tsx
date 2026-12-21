@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CategoryList from "./CategoryList";
-import { Category, fetchMeta } from "@/lib/api";
+import { Category, fetchMetaForPrerender } from "@/lib/api";
 import { ArrowLeftIcon, PlayIcon } from "@/components/icons";
 import { levelBySlug } from "@/lib/levels";
 
@@ -42,13 +42,10 @@ export default async function LevelPage({ params }: { params: Promise<{ level: s
   const look = levelBySlug(level);
   if (!info || !look) notFound();
 
-  let categories: Category[] = [];
-  try {
-    const meta = await fetchMeta();
-    categories = meta.categories.filter((c) => c.level_id === info.id && (c.reten ?? 0) > 0);
-  } catch {
-    // The category list shows a retry note; the random quiz still works.
-  }
+  // If the backend is down while this page regenerates, the render fails and the last good
+  // page keeps being served; only `next build` falls back to the empty list with a retry note.
+  const meta = await fetchMetaForPrerender();
+  const categories: Category[] = (meta?.categories ?? []).filter((c) => c.level_id === info.id && (c.reten ?? 0) > 0);
   const total = categories.reduce((sum, category) => sum + (category.reten ?? 0), 0);
 
   return (

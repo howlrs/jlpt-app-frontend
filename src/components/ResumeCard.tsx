@@ -37,7 +37,7 @@ export default function ResumeCard() {
   return (
     <Link
       href={href}
-      className="btn-pop mb-8 w-full justify-between bg-card px-5 py-4 text-left animate-pop-in"
+      className="btn-pop mt-8 w-full justify-between bg-card px-5 py-4 text-left animate-pop-in"
     >
       <span>
         <span className="block text-sm font-normal text-ink-soft">つづきから</span>

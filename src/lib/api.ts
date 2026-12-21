@@ -29,6 +29,8 @@ export interface Question {
   sub_questions: SubQuestion[];
   /** Only the admin endpoints are guaranteed to carry it; the public ones may drop it. */
   generated_by?: string | null;
+  /** Recorded audio (MP3) of a listening or utterance question, made once ahead of time. */
+  audio?: string | null;
 }
 
 export interface Category {

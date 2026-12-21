@@ -13,6 +13,7 @@ import {
   submitVote,
 } from "@/lib/api";
 import { ArrowRightIcon, CheckIcon, CloseIcon } from "@/components/icons";
+import ListeningAudio from "@/components/ListeningAudio";
 import QuizLoading from "@/components/QuizLoading";
 import { LAST_PLAYED_KEY, LastPlayed, LevelSlug, levelBySlug, shortCategoryName } from "@/lib/levels";
 import { QUESTION_COUNT, QuizMode } from "@/lib/quiz";
@@ -114,6 +115,16 @@ function MarkedText({ text }: { text: string }) {
   );
 }
 
+// In these categories the test has learners hear the conversation, not read it.
+const LISTENING = /課題理解|ポイント理解|概要理解/;
+
+// A memo the learner fills in (【メモ】 to the end) is read on the page, not heard,
+// so it stays visible while the script above it is hidden.
+function memoOf(text: string | null): string | null {
+  const start = text?.indexOf("【メモ】") ?? -1;
+  return text && start >= 0 ? text.slice(start) : null;
+}
+
 function resultMessage(correct: number, total: number): string {
   if (total > 0 && correct === total) return "パーフェクト！";
   const rate = total > 0 ? correct / total : 0;
@@ -167,6 +178,9 @@ function QuizContent({
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [showResult, setShowResult] = useState(false);
+  // The question whose hidden script the learner chose to read before answering.
+  const [scriptShownFor, setScriptShownFor] = useState<string | null>(null);
+  const audioToggle = useRef<(() => void) | null>(null);
   const [results, setResults] = useState<boolean[]>([]);
   // Votes and reports are tied to the question they were made for, so a late answer
   // from the server cannot land on the next question.
@@ -287,6 +301,11 @@ function QuizContent({
     if (loading || !subQuestion || event.metaKey || event.ctrlKey || event.altKey) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest("input, select, textarea")) return;
+    if ((event.key === "p" || event.key === "P") && audioToggle.current) {
+      event.preventDefault();
+      audioToggle.current();
+      return;
+    }
     if (!showResult && subQuestion.select_answer.some((option) => option.key === event.key)) {
       handleSelect(event.key);
     } else if (showResult && event.key === "Enter") {
@@ -420,6 +439,12 @@ function QuizContent({
     voteState?.status === "pending" || voteState?.status === "ok" || voteState?.status === "rejected";
 
   const quizLabel = mode.kind === "level" ? "ランダム" : shortCategoryName(question.category_name);
+  const itemKey = `${question.id}-${subQuestion.id}`;
+  const audio = question.audio || null;
+  const hasScript = !!question.prerequisites || !!subQuestion.prerequisites;
+  // With audio, a listening question is heard first; its script appears after answering.
+  const scriptHidden =
+    !!audio && LISTENING.test(question.category_name) && hasScript && !showResult && scriptShownFor !== itemKey;
   const isLast = currentIdx + 1 >= items.length;
 
   return (
@@ -466,12 +491,27 @@ function QuizContent({
         <p className="mb-4 whitespace-pre-wrap text-sm text-ink-soft">
           <MarkedText text={question.sentence} />
         </p>
-        {question.prerequisites && (
+        {audio && <ListeningAudio key={itemKey} src={audio} toggleRef={audioToggle} />}
+        {scriptHidden && (
+          <button
+            type="button"
+            onClick={() => setScriptShownFor(itemKey)}
+            className="mb-4 w-full rounded-2xl border-2 border-dashed border-ink-soft bg-paper p-3 text-sm font-bold text-ink-soft"
+          >
+            スクリプトを見る（答えたあとにも表示されます）
+          </button>
+        )}
+        {scriptHidden && memoOf(question.prerequisites) && (
+          <div className="mb-4 whitespace-pre-wrap rounded-2xl bg-paper p-4 text-[15px] leading-8">
+            <MarkedText text={memoOf(question.prerequisites)!} />
+          </div>
+        )}
+        {!scriptHidden && question.prerequisites && (
           <div className="mb-4 whitespace-pre-wrap rounded-2xl bg-paper p-4 text-[15px] leading-8">
             <MarkedText text={question.prerequisites} />
           </div>
         )}
-        {subQuestion.prerequisites && subQuestion.prerequisites !== question.prerequisites && (
+        {!scriptHidden && subQuestion.prerequisites && subQuestion.prerequisites !== question.prerequisites && (
           <div className="mb-4 whitespace-pre-wrap rounded-2xl bg-paper p-4 text-[15px] leading-8">
             <MarkedText text={subQuestion.prerequisites} />
           </div>

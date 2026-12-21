@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import Link from "next/link";
-import { adminFetchBadQuestions, adminDeleteQuestion, adminBulkDelete, BadQuestion } from "@/lib/api";
+import { adminFetchBadQuestions, adminDeleteQuestion, adminBulkDelete, ApiError, BadQuestion } from "@/lib/api";
 
 const LEVEL_COLORS: Record<string, string> = {
   N1: "border-l-red-500",
@@ -59,33 +59,65 @@ export default function AdminVotesPage() {
     });
   }, [questions, levelFilter, categoryFilter, searchText]);
 
+  // Only what is on screen can be bulk-deleted. A row hidden by a filter may still be
+  // selected, and deleting it also removes learners' answer history for that question.
+  const visibleSelectedIds = useMemo(
+    () => filtered.filter((q) => selectedIds.has(q.id) && !q.served).map((q) => q.id),
+    [filtered, selectedIds],
+  );
+
   const handleDelete = async (id: string) => {
     setDeletingId(id);
-    const ok = await adminDeleteQuestion(id);
-    if (ok) {
-      setQuestions((prev) => prev.filter((q) => q.id !== id));
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
+    try {
+      const result = await adminDeleteQuestion(id);
+      if (result === "ok") {
+        setQuestions((prev) => prev.filter((q) => q.id !== id));
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      } else {
+        alert(result === "served" ? "この問題は出題中のため削除できません" : "削除に失敗しました");
+      }
+    } finally {
+      setDeletingId(null);
+      setConfirmId(null);
     }
-    setDeletingId(null);
-    setConfirmId(null);
   };
 
   const handleBulkDelete = async () => {
-    if (selectedIds.size === 0) return;
-    const confirmed = window.confirm(`${selectedIds.size}件の問題を削除しますか？`);
+    const ids = visibleSelectedIds;
+    if (ids.length === 0) return;
+    const confirmed = window.confirm(`表示中の${ids.length}件の問題を削除しますか？`);
     if (!confirmed) return;
     setBulkDeleting(true);
     try {
-      const ids = Array.from(selectedIds);
-      await adminBulkDelete(ids);
-      setQuestions((prev) => prev.filter((q) => !selectedIds.has(q.id)));
-      setSelectedIds(new Set());
-    } catch {
-      alert("一括削除に失敗しました");
+      const { failed } = await adminBulkDelete(ids);
+      if (failed > 0) {
+        // Which ones failed is not reported, so show what the server holds now.
+        alert(`${failed}件は削除できませんでした。一覧を読み込み直します`);
+        setQuestions(await adminFetchBadQuestions());
+        setSelectedIds(new Set());
+      } else {
+        const deleted = new Set(ids);
+        setQuestions((prev) => prev.filter((q) => !deleted.has(q.id)));
+        setSelectedIds((prev) => new Set([...prev].filter((id) => !deleted.has(id))));
+      }
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 409 || error.status === 400)) {
+        // A definite refusal: nothing was deleted, so keep the list and the selection as they are.
+        alert(error.message);
+        return;
+      }
+      alert("一括削除に失敗しました。削除されたか不明なため、一覧を読み込み直します");
+      // The request may have gone through; show what the server holds now.
+      adminFetchBadQuestions()
+        .then((rows) => {
+          setQuestions(rows);
+          setSelectedIds(new Set());
+        })
+        .catch(() => {});
     } finally {
       setBulkDeleting(false);
     }
@@ -101,7 +133,8 @@ export default function AdminVotesPage() {
   }, []);
 
   const selectAll = () => {
-    setSelectedIds(new Set(filtered.map((q) => q.id)));
+    // Served questions cannot be deleted (the backend refuses the whole batch), so they are not selectable.
+    setSelectedIds(new Set(filtered.filter((q) => !q.served).map((q) => q.id)));
   };
 
   const deselectAll = () => {
@@ -127,9 +160,9 @@ export default function AdminVotesPage() {
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-2xl font-bold text-gray-800">
           投票レビュー
-          {selectedIds.size > 0 && (
+          {visibleSelectedIds.length > 0 && (
             <span className="ml-2 text-base font-normal text-blue-600">
-              ({selectedIds.size}件選択中)
+              ({visibleSelectedIds.length}件選択中)
             </span>
           )}
         </h2>
@@ -175,13 +208,13 @@ export default function AdminVotesPage() {
         <button onClick={deselectAll} className="px-3 py-1.5 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition">
           選択解除
         </button>
-        {selectedIds.size > 0 && (
+        {visibleSelectedIds.length > 0 && (
           <button
             onClick={handleBulkDelete}
             disabled={bulkDeleting}
             className="px-3 py-1.5 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700 transition disabled:opacity-50"
           >
-            {bulkDeleting ? "削除中..." : `🗑 選択した問題を削除 (${selectedIds.size}件)`}
+            {bulkDeleting ? "削除中..." : `🗑 選択した問題を削除 (${visibleSelectedIds.length}件)`}
           </button>
         )}
       </div>
@@ -202,7 +235,9 @@ export default function AdminVotesPage() {
                     {/* Checkbox */}
                     <input
                       type="checkbox"
-                      checked={selectedIds.has(q.id)}
+                      checked={selectedIds.has(q.id) && !q.served}
+                      disabled={q.served}
+                      title={q.served ? "出題中の問題は削除できません" : undefined}
                       onChange={() => toggleSelect(q.id)}
                       className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 shrink-0"
                     />

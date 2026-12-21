@@ -1,44 +1,98 @@
 "use client";
-import { useState, useEffect, useEffectEvent, useCallback, Suspense } from "react";
+import { useState, useEffect, useEffectEvent, useRef, use, Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams, useParams } from "next/navigation";
 import {
-  fetchLevelQuestions,
-  fetchQuestions,
-  fetchQuestionById,
-  submitVote,
-  reportQuestion,
-  recordAnswer,
-  Category,
+  QuestionsResult,
   Question,
   SubQuestion,
+  fetchLevelQuestions,
+  fetchQuestionById,
+  fetchQuestions,
+  recordAnswer,
+  reportQuestion,
+  submitVote,
 } from "@/lib/api";
 import { ArrowRightIcon, CheckIcon, CloseIcon } from "@/components/icons";
-import { LAST_PLAYED_KEY, LastPlayed, levelBySlug, shortCategoryName } from "@/lib/levels";
-
-const levelMap: Record<string, number> = {
-  n1: 1, n2: 2, n3: 3, n4: 4, n5: 5,
-};
+import QuizLoading from "@/components/QuizLoading";
+import { LAST_PLAYED_KEY, LastPlayed, LevelSlug, levelBySlug, shortCategoryName } from "@/lib/levels";
+import { QUESTION_COUNT, QuizMode } from "@/lib/quiz";
 
 interface QuizItem {
   question: Question;
   subQuestion: SubQuestion;
 }
 
-const QUESTION_COUNT = 10;
+type Batch =
+  | { status: "ok"; items: QuizItem[] }
+  | { status: "not_found" }
+  | { status: "unavailable" };
+
+type Failure = "not_found" | "unavailable";
+
 const FALLBACK_CATEGORY_ATTEMPTS = 2;
 const QUESTIONS_PER_FALLBACK_CATEGORY = Math.ceil(QUESTION_COUNT / FALLBACK_CATEGORY_ATTEMPTS);
+// Ask for the next round when this many questions are left, so もう10問 has nothing to wait for.
+const PREFETCH_WHEN_REMAINING = 3;
 
+// Fisher–Yates: every order is equally likely, unlike sorting with a random comparator.
 function shuffle<T>(items: T[]): T[] {
-  return [...items].sort(() => Math.random() - 0.5);
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
 }
 
 function flattenQuestions(questions: Question[]): QuizItem[] {
   return questions.flatMap((question) =>
-    question.sub_questions
-      .filter((subQuestion) => subQuestion.select_answer.length > 0)
+    (Array.isArray(question.sub_questions) ? question.sub_questions : [])
+      .filter((subQuestion) => Array.isArray(subQuestion.select_answer) && subQuestion.select_answer.length > 0)
       .map((subQuestion) => ({ question, subQuestion })),
   );
+}
+
+function batchFromResult(mode: QuizMode, result: QuestionsResult): Batch {
+  if (result.status !== "ok") return result;
+  const items = flattenQuestions(result.questions);
+  const kept = mode.kind === "question" ? items : items.slice(0, QUESTION_COUNT);
+  return kept.length > 0 ? { status: "ok", items: kept } : { status: "unavailable" };
+}
+
+/** One round's questions. Never rejects: anything unexpected is "unavailable", which shows the retry screen. */
+async function loadBatch(mode: QuizMode, levelId: number, fallbackCategoryIds: number[]): Promise<Batch> {
+  try {
+    return await loadBatchUnsafe(mode, levelId, fallbackCategoryIds);
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
+// The first-draw promises this page has already played. Back/forward can hand the same
+// resolved promise to a fresh mount, which would replay the same ten questions.
+const consumedInitials = new WeakSet<Promise<QuestionsResult>>();
+
+/** With the category fallback for random mode when the level endpoint fails. */
+async function loadBatchUnsafe(mode: QuizMode, levelId: number, fallbackCategoryIds: number[]): Promise<Batch> {
+  if (mode.kind === "question") {
+    return batchFromResult(mode, await fetchQuestionById(mode.questionId));
+  }
+  if (mode.kind === "category") {
+    return batchFromResult(mode, await fetchQuestions(levelId, mode.categoryId, QUESTION_COUNT));
+  }
+
+  const levelBatch = batchFromResult(mode, await fetchLevelQuestions(levelId, QUESTION_COUNT));
+  if (levelBatch.status === "ok") return levelBatch;
+
+  const picked = shuffle(fallbackCategoryIds).slice(0, FALLBACK_CATEGORY_ATTEMPTS);
+  const settled = await Promise.allSettled(
+    picked.map((categoryId) => fetchQuestions(levelId, categoryId, QUESTIONS_PER_FALLBACK_CATEGORY)),
+  );
+  const questions = settled.flatMap((outcome) =>
+    outcome.status === "fulfilled" && outcome.value.status === "ok" ? outcome.value.questions : [],
+  );
+  const items = shuffle(flattenQuestions(questions)).slice(0, QUESTION_COUNT);
+  return items.length > 0 ? { status: "ok", items } : { status: "unavailable" };
 }
 
 function rememberLastPlayed(last: LastPlayed) {
@@ -60,19 +114,6 @@ function MarkedText({ text }: { text: string }) {
   );
 }
 
-function LoadingState() {
-  return (
-    <main className="mx-auto flex min-h-[70vh] max-w-2xl flex-col items-center justify-center px-4 text-center">
-      <div className="mb-6 flex gap-3" aria-hidden="true">
-        <span className="h-5 w-5 animate-hop rounded-full border-2 border-ink bg-mint" />
-        <span className="h-5 w-5 animate-hop rounded-full border-2 border-ink bg-sun [animation-delay:0.15s]" />
-        <span className="h-5 w-5 animate-hop rounded-full border-2 border-ink bg-berry [animation-delay:0.3s]" />
-      </div>
-      <p className="font-bold">問題をえらんでいます</p>
-    </main>
-  );
-}
-
 function resultMessage(correct: number, total: number): string {
   if (total > 0 && correct === total) return "パーフェクト！";
   const rate = total > 0 ? correct / total : 0;
@@ -81,96 +122,149 @@ function resultMessage(correct: number, total: number): string {
   return "つぎはもっといける！";
 }
 
-function QuizContent({ categories }: { categories: Category[] }) {
-  const params = useParams<{ level: string }>();
-  const level = params.level;
-  const look = levelBySlug(level);
-  const fill = look?.fill ?? "bg-sun";
-  const searchParams = useSearchParams();
-  const categoryParam = searchParams.get("category");
-  const categoryId = categoryParam ? Number(categoryParam) : null;
-  const questionId = searchParams.get("question_id");
-  const levelId = levelMap[level] || 3;
+type VoteState = { key: string; vote: "good" | "bad"; status: "pending" | "ok" | "rejected" | "error" };
+type ReportStatus = "pending" | "done" | "already" | "auth" | "rejected" | "error";
 
-  const [items, setItems] = useState<QuizItem[]>([]);
+interface PendingBatch {
+  done: boolean;
+  promise: Promise<Batch>;
+}
+
+function QuizContent({
+  levelSlug,
+  mode,
+  fallbackCategoryIds,
+  initial,
+}: {
+  levelSlug: LevelSlug;
+  mode: QuizMode;
+  fallbackCategoryIds: number[];
+  initial: Promise<QuestionsResult>;
+}) {
+  const look = levelBySlug(levelSlug)!;
+  const level = look.slug;
+  const levelId = look.id;
+  const fill = look.fill;
+
+  // The server started the first draw before this page reached the browser.
+  const first = use(initial);
+  const [boot] = useState(() => {
+    const batch: Batch = consumedInitials.has(initial) ? { status: "unavailable" } : batchFromResult(mode, first);
+    // A failed first draw is tried again here. A level-wide miss goes on to the category fallback.
+    const usable = batch.status === "ok" || (batch.status === "not_found" && mode.kind !== "level");
+    return {
+      items: batch.status === "ok" ? batch.items : ([] as QuizItem[]),
+      failure: batch.status === "ok" ? null : usable ? (batch.status as Failure) : null,
+      needsLoad: !usable,
+    };
+  });
+
+  const [items, setItems] = useState<QuizItem[]>(boot.items);
+  const [failure, setFailure] = useState<Failure | null>(boot.failure);
+  const [loading, setLoading] = useState(boot.needsLoad);
+  // Counts the rounds shown, so focus can move to the question when a new round replaces the last.
+  const [round, setRound] = useState(0);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [showResult, setShowResult] = useState(false);
   const [results, setResults] = useState<boolean[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [voted, setVoted] = useState<string | null>(null);
-  const [reported, setReported] = useState<"none" | "done" | "already" | "error" | "auth">("none");
+  // Votes and reports are tied to the question they were made for, so a late answer
+  // from the server cannot land on the next question.
+  const [voted, setVoted] = useState<VoteState | null>(null);
+  const [reported, setReported] = useState<{ questionId: string; status: ReportStatus } | null>(null);
 
-  const resetSession = (nextItems: QuizItem[]) => {
-    setItems(nextItems);
+  const nextBatch = useRef<PendingBatch | null>(null);
+  const nextButtonRef = useRef<HTMLButtonElement>(null);
+  const questionRef = useRef<HTMLElement>(null);
+
+  const startBatch = (): PendingBatch => {
+    const entry: PendingBatch = { done: false, promise: Promise.resolve({ status: "unavailable" }) };
+    entry.promise = loadBatch(mode, levelId, fallbackCategoryIds).then((batch) => {
+      entry.done = true;
+      return batch;
+    });
+    return entry;
+  };
+
+  const showBatch = (batch: Batch) => {
+    if (batch.status === "ok") {
+      setItems(batch.items);
+      setFailure(null);
+      if (mode.kind === "category") {
+        rememberLastPlayed({
+          level,
+          categoryId: mode.categoryId,
+          categoryName: batch.items[0].question.category_name,
+        });
+      }
+    } else {
+      setItems([]);
+      setFailure(batch.status);
+    }
     setCurrentIdx(0);
     setSelected(null);
     setShowResult(false);
     setResults([]);
     setVoted(null);
-    setReported("none");
+    setReported(null);
+    setRound((count) => count + 1);
+    setLoading(false);
   };
 
-  const loadQuestions = useCallback(async () => {
-    setLoading(true);
-    try {
-      if (questionId) {
-        const q = await fetchQuestionById(questionId);
-        resetSession(q ? flattenQuestions([q]) : []);
-        return;
+  // The next round, from the draw started near the end of this one when there is one.
+  const loadMore = async () => {
+    const pending = nextBatch.current;
+    nextBatch.current = null;
+    let batch: Batch;
+    if (pending) {
+      if (!pending.done) setLoading(true);
+      batch = await pending.promise;
+      if (batch.status !== "ok") {
+        setLoading(true);
+        batch = await loadBatch(mode, levelId, fallbackCategoryIds);
       }
-
-      if (categoryId) {
-        const qs = await fetchQuestions(levelId, categoryId, QUESTION_COUNT);
-        const nextItems = flattenQuestions(qs).slice(0, QUESTION_COUNT);
-        resetSession(nextItems);
-        if (look && nextItems.length > 0) {
-          rememberLastPlayed({
-            level: look.slug,
-            categoryId,
-            categoryName: nextItems[0].question.category_name,
-          });
-        }
-        return;
-      }
-
-      if (look) rememberLastPlayed({ level: look.slug });
-      const levelQuestions = await fetchLevelQuestions(levelId, QUESTION_COUNT);
-      if (levelQuestions.status === "ok") {
-        resetSession(flattenQuestions(levelQuestions.questions).slice(0, QUESTION_COUNT));
-        return;
-      }
-
-      const fallbackCategories = shuffle(
-        categories.filter(
-          (category) => category.level_id === levelId && (category.reten ?? 0) > 0,
-        ),
-      ).slice(0, FALLBACK_CATEGORY_ATTEMPTS);
-      const fetched = await Promise.all(
-        fallbackCategories.map((category) =>
-          fetchQuestions(levelId, category.id, QUESTIONS_PER_FALLBACK_CATEGORY),
-        ),
-      );
-      const fallbackQuestions = fetched.flat();
-      resetSession(shuffle(flattenQuestions(fallbackQuestions)).slice(0, QUESTION_COUNT));
-      return;
-    } catch {
-      resetSession([]);
-    } finally {
-      setLoading(false);
+    } else {
+      setLoading(true);
+      batch = await loadBatch(mode, levelId, fallbackCategoryIds);
     }
-  }, [levelId, categoryId, questionId, categories, look]);
+    showBatch(batch);
+  };
+
+  const loadFirst = useEffectEvent(() => {
+    void loadBatch(mode, levelId, fallbackCategoryIds).then(showBatch);
+  });
 
   useEffect(() => {
-    queueMicrotask(() => {
-      void loadQuestions();
-    });
-  }, [loadQuestions]);
+    consumedInitials.add(initial);
+    if (mode.kind === "level") {
+      rememberLastPlayed({ level });
+    } else if (mode.kind === "category" && boot.items.length > 0) {
+      rememberLastPlayed({ level, categoryId: mode.categoryId, categoryName: boot.items[0].question.category_name });
+    }
+    if (boot.needsLoad) queueMicrotask(loadFirst);
+  }, [mode, level, boot, initial]);
+
+  const startPrefetch = useEffectEvent(() => {
+    nextBatch.current = startBatch();
+  });
+  useEffect(() => {
+    if (mode.kind === "question" || loading || items.length === 0 || nextBatch.current) return;
+    if (items.length - currentIdx <= PREFETCH_WHEN_REMAINING) startPrefetch();
+  }, [mode.kind, loading, items.length, currentIdx]);
 
   const current = items[currentIdx];
   const question = current?.question;
   const subQuestion = current?.subQuestion;
   const finished = !loading && items.length > 0 && !current;
+  const answeredCorrectly = showResult && !!subQuestion && selected === subQuestion.answer;
+
+  // After answering, focus moves to つぎへ; on advancing, to the new question.
+  useEffect(() => {
+    if (showResult) nextButtonRef.current?.focus({ preventScroll: true });
+  }, [showResult]);
+  useEffect(() => {
+    if (currentIdx > 0 || round > 0) questionRef.current?.focus({ preventScroll: true });
+  }, [currentIdx, round]);
 
   const handleSelect = (key: string) => {
     if (showResult || !question || !subQuestion) return;
@@ -183,18 +277,20 @@ function QuizContent({ categories }: { categories: Category[] }) {
   const handleNext = () => {
     setSelected(null);
     setShowResult(false);
-    setVoted(null);
-    setReported("none");
     setCurrentIdx((index) => index + 1);
     window.scrollTo({ top: 0 });
   };
 
   // 1-4 choose an option, Enter moves on: the whole round works from the keyboard.
+  // Keys typed into a field, and Enter on a focused button or link, belong to that control.
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (loading || !subQuestion || event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("input, select, textarea")) return;
     if (!showResult && subQuestion.select_answer.some((option) => option.key === event.key)) {
       handleSelect(event.key);
     } else if (showResult && event.key === "Enter") {
+      if (target?.closest("button, a")) return;
       event.preventDefault();
       handleNext();
     }
@@ -205,18 +301,31 @@ function QuizContent({ categories }: { categories: Category[] }) {
     return () => window.removeEventListener("keydown", listener);
   }, []);
 
-  if (loading) return <LoadingState />;
+  if (loading) return <QuizLoading />;
 
   if (items.length === 0) {
+    const notFound = failure === "not_found";
     return (
       <main className="mx-auto flex min-h-[70vh] max-w-md flex-col items-center justify-center px-4 text-center">
         <div className="card-pop w-full p-8">
-          <h1 className="font-display text-xl font-bold">問題をとってこられませんでした</h1>
-          <p className="mt-3 text-sm text-ink-soft">通信のぐあいかもしれません。もう一度ためしてみてください。</p>
+          <h1 className="font-display text-xl font-bold">
+            {notFound
+              ? mode.kind === "question"
+                ? "この問題は見つかりませんでした"
+                : "このカテゴリは見つかりませんでした"
+              : "問題をとってこられませんでした"}
+          </h1>
+          <p className="mt-3 text-sm text-ink-soft">
+            {notFound
+              ? "リンクが古いか、問題が入れかわったのかもしれません。"
+              : "通信のぐあいかもしれません。もう一度ためしてみてください。"}
+          </p>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <button type="button" onClick={loadQuestions} className={`btn-pop px-5 py-3 ${fill}`}>
-              もう一度
-            </button>
+            {!notFound && (
+              <button type="button" onClick={loadMore} className={`btn-pop px-5 py-3 ${fill}`}>
+                もう一度
+              </button>
+            )}
             <Link href={`/${level}`} className="btn-pop bg-card px-5 py-3">
               カテゴリにもどる
             </Link>
@@ -248,9 +357,15 @@ function QuizContent({ categories }: { categories: Category[] }) {
             ))}
           </ol>
           <div className="mt-8 flex flex-col gap-3">
-            <button type="button" onClick={loadQuestions} className={`btn-pop px-6 py-4 text-lg ${fill}`}>
-              もう10問
-            </button>
+            {mode.kind === "question" ? (
+              <Link href={`/${level}/quiz`} className={`btn-pop px-6 py-4 text-lg ${fill}`}>
+                ランダムで10問
+              </Link>
+            ) : (
+              <button type="button" onClick={loadMore} className={`btn-pop px-6 py-4 text-lg ${fill}`}>
+                もう10問
+              </button>
+            )}
             <Link href={`/${level}`} className="btn-pop bg-card px-6 py-3">
               カテゴリをえらぶ
             </Link>
@@ -260,23 +375,63 @@ function QuizContent({ categories }: { categories: Category[] }) {
     );
   }
 
+  const voteKey = `${question.id}:${subQuestion.id}`;
+  const voteState = voted?.key === voteKey ? voted : null;
+  const reportStatus = reported?.questionId === question.id ? reported.status : null;
+
   const handleVote = async (vote: "good" | "bad") => {
-    if (voted) return;
-    setVoted(vote);
-    await submitVote(vote, question.id, String(subQuestion.id));
+    if (voteState && voteState.status !== "error") return;
+    setVoted({ key: voteKey, vote, status: "pending" });
+    const outcome = await submitVote(vote, question.id, String(subQuestion.id));
+    setVoted((previous) =>
+      previous?.key === voteKey && previous.vote === vote ? { key: voteKey, vote, status: outcome } : previous,
+    );
   };
 
   const handleReport = async () => {
-    const result = await reportQuestion(question.id);
-    setReported(result === "ok" ? "done" : result === "already" ? "already" : result === "auth" ? "auth" : "error");
+    const questionId = question.id;
+    if (reportStatus === "pending") return;
+    setReported({ questionId, status: "pending" });
+    const result = await reportQuestion(questionId);
+    const status: ReportStatus = result === "ok" ? "done" : result;
+    setReported((previous) => (previous?.questionId === questionId ? { questionId, status } : previous));
   };
 
-  const answeredCorrectly = showResult && selected === subQuestion.answer;
-  const quizLabel = categoryParam ? shortCategoryName(question.category_name) : "ランダム";
+  const feedbackMessage =
+    reportStatus === "done"
+      ? "報告しました。ありがとう！"
+      : reportStatus === "already"
+        ? "この問題は報告ずみです"
+        : reportStatus === "auth"
+          ? "報告にはログインが必要です"
+          : reportStatus === "rejected"
+            ? "この問題は報告できません"
+            : reportStatus === "error"
+              ? "報告できませんでした"
+              : voteState?.status === "ok"
+                ? "ありがとう！"
+                : voteState?.status === "rejected"
+                  ? "この問題には投票できません"
+                  : voteState?.status === "error"
+                    ? "送れませんでした。もう一度ためしてください"
+                    : "";
+  const resultText = showResult ? (answeredCorrectly ? "せいかい！" : `ざんねん、正解は ${subQuestion.answer}`) : "";
+  const voteLocked =
+    voteState?.status === "pending" || voteState?.status === "ok" || voteState?.status === "rejected";
+
+  const quizLabel = mode.kind === "level" ? "ランダム" : shortCategoryName(question.category_name);
   const isLast = currentIdx + 1 >= items.length;
 
   return (
     <main className={`mx-auto max-w-2xl px-4 pt-2 ${showResult ? "pb-40" : "pb-16"}`}>
+      {/* Always mounted, so a change in its text is announced. */}
+      <p role="status" className="sr-only">
+        {resultText}
+      </p>
+      <p role="status" className="sr-only">
+        {feedbackMessage}
+      </p>
+
       <div className="mb-5 flex items-center gap-3">
         <Link
           href={`/${level}`}
@@ -298,9 +453,15 @@ function QuizContent({ categories }: { categories: Category[] }) {
         </span>
       </div>
 
-      <section key={`${question.id}-${subQuestion.id}`} className="card-pop mb-5 animate-pop-in p-5">
+      <section
+        key={`${question.id}-${subQuestion.id}`}
+        ref={questionRef}
+        tabIndex={-1}
+        aria-label={`${currentIdx + 1}問目`}
+        className="card-pop mb-5 animate-pop-in p-5 focus:outline-none"
+      >
         <p className="mb-3 inline-block rounded-full border-2 border-ink px-3 py-0.5 text-xs font-bold">
-          {look?.name} {quizLabel}
+          {look.name} {quizLabel}
         </p>
         <p className="mb-4 whitespace-pre-wrap text-sm text-ink-soft">
           <MarkedText text={question.sentence} />
@@ -358,31 +519,30 @@ function QuizContent({ categories }: { categories: Category[] }) {
           <button
             type="button"
             onClick={() => handleVote("good")}
-            disabled={!!voted}
-            className={`underline-offset-4 hover:underline ${voted === "good" ? "font-bold text-ink" : ""}`}
+            disabled={voteLocked}
+            className={`underline-offset-4 hover:underline ${voteState?.vote === "good" && voteLocked ? "font-bold text-ink" : ""}`}
           >
             よかった
           </button>
           <button
             type="button"
             onClick={() => handleVote("bad")}
-            disabled={!!voted}
-            className={`underline-offset-4 hover:underline ${voted === "bad" ? "font-bold text-ink" : ""}`}
+            disabled={voteLocked}
+            className={`underline-offset-4 hover:underline ${voteState?.vote === "bad" && voteLocked ? "font-bold text-ink" : ""}`}
           >
             いまいち
           </button>
-          {reported === "none" && (
-            <button type="button" onClick={handleReport} className="underline-offset-4 hover:underline">
+          {(reportStatus === null || reportStatus === "pending" || reportStatus === "error") && (
+            <button
+              type="button"
+              onClick={handleReport}
+              disabled={reportStatus === "pending"}
+              className="underline-offset-4 hover:underline disabled:opacity-60"
+            >
               まちがいを報告
             </button>
           )}
-          <span aria-live="polite">
-            {voted && reported === "none" && "ありがとう！"}
-            {reported === "done" && "報告しました。ありがとう！"}
-            {reported === "already" && "この問題は報告ずみです"}
-            {reported === "auth" && "報告にはログインが必要です"}
-            {reported === "error" && "報告できませんでした"}
-          </span>
+          <span aria-hidden="true">{feedbackMessage}</span>
         </div>
       )}
 
@@ -393,10 +553,15 @@ function QuizContent({ categories }: { categories: Category[] }) {
           }`}
         >
           <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 px-4 py-4">
-            <p className="font-display text-xl font-bold" aria-live="polite">
-              {answeredCorrectly ? "せいかい！" : `ざんねん、正解は ${subQuestion.answer}`}
+            <p className="font-display text-xl font-bold" aria-hidden="true">
+              {resultText}
             </p>
-            <button type="button" onClick={handleNext} className={`btn-pop shrink-0 px-6 py-3 text-lg ${fill}`}>
+            <button
+              ref={nextButtonRef}
+              type="button"
+              onClick={handleNext}
+              className={`btn-pop shrink-0 px-6 py-3 text-lg ${fill}`}
+            >
               {isLast ? "結果を見る" : "つぎへ"}
               <ArrowRightIcon />
             </button>
@@ -407,10 +572,16 @@ function QuizContent({ categories }: { categories: Category[] }) {
   );
 }
 
-export default function QuizClient({ categories }: { categories: Category[] }) {
+export default function QuizClient(props: {
+  levelSlug: LevelSlug;
+  mode: QuizMode;
+  fallbackCategoryIds: number[];
+  /** The first draw, started on the server. It never rejects; a failure is a status. */
+  initial: Promise<QuestionsResult>;
+}) {
   return (
-    <Suspense fallback={<LoadingState />}>
-      <QuizContent categories={categories} />
+    <Suspense fallback={<QuizLoading />}>
+      <QuizContent {...props} />
     </Suspense>
   );
 }

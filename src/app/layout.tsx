@@ -28,7 +28,6 @@ export async function generateMetadata(): Promise<Metadata> {
     keywords: ["JLPT", "日本語能力試験", "N1", "N2", "N3", "N4", "N5", "練習問題", "Japanese", "日本語学習", "無料", "模擬試験"],
     icons: {
       icon: [
-        { url: "/favicon.ico", sizes: "any" },
         { url: "/icon.svg", type: "image/svg+xml" },
       ],
       apple: { url: "/icon-192.png" },
@@ -58,7 +57,6 @@ export async function generateMetadata(): Promise<Metadata> {
     alternates: {
       canonical: "/",
     },
-    manifest: "/manifest.json",
   };
 }
 

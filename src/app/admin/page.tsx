@@ -24,11 +24,15 @@ export default function AdminDashboardPage() {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [statsError, setStatsError] = useState(false);
 
   useEffect(() => {
     Promise.all([
       adminFetchSummary(),
-      adminFetchStats().catch(() => null),
+      adminFetchStats().catch(() => {
+        setStatsError(true);
+        return null;
+      }),
     ])
       .then(([summaryData, statsData]) => {
         setSummary(summaryData);
@@ -90,7 +94,9 @@ export default function AdminDashboardPage() {
             })}
           </div>
         ) : (
-          <p className="text-sm text-gray-500">レベル別の詳細データはAPIの対応後に表示されます。</p>
+          <p className={`text-sm ${statsError ? "text-red-500" : "text-gray-500"}`}>
+            {statsError ? "レベル別統計の取得に失敗しました。再読み込みしてください。" : "レベル別の統計データはまだありません。"}
+          </p>
         )}
       </div>
 

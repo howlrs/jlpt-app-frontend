@@ -1,41 +1,50 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AuthUser, fetchAuthMe, logout, onAuthChange } from "@/lib/api";
 
+const AUTH_CACHE_KEY = "auth_user";
+
+const subscribeNothing = () => () => {};
+
+// sessionStorage キャッシュで再訪問時の表示のちらつきを減らす
+function readCachedEmail(): string | null {
+  try {
+    const cached = window.sessionStorage.getItem(AUTH_CACHE_KEY);
+    const parsed = cached ? JSON.parse(cached) : null;
+    return parsed && typeof parsed.email === "string" && parsed.email ? parsed.email : null;
+  } catch {
+    return null;
+  }
+}
+
+function cacheUser(user: { email: string } | null) {
+  try {
+    if (user) window.sessionStorage.setItem(AUTH_CACHE_KEY, JSON.stringify(user));
+    else window.sessionStorage.removeItem(AUTH_CACHE_KEY);
+  } catch {
+    // Storage may be unavailable; the header just looks up the session again next time.
+  }
+}
+
 export default function UserNav() {
   const router = useRouter();
-  const [user, setUser] = useState<{ email: string } | null>(null);
-  const [mounted, setMounted] = useState(false);
+  // False on the server and during hydration, true afterwards, without an effect.
+  const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
+  const cachedEmail = useSyncExternalStore(subscribeNothing, readCachedEmail, () => null);
+  // What the server last said. Until it says something, the cached email stands.
+  const [reported, setReported] = useState<{ email: string } | null | undefined>(undefined);
+  const user = reported === undefined ? (cachedEmail ? { email: cachedEmail } : null) : reported;
 
   useEffect(() => {
-    setMounted(true);
-
-    // sessionStorage キャッシュで再訪問時のAPIコール削減
-    const cached = sessionStorage.getItem("auth_user");
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        if (parsed && parsed.email) {
-          setUser(parsed);
-        }
-      } catch {
-        // ignore
-      }
-    }
-
     const show = (u: AuthUser | null) => {
-      if (u) {
-        const userData = { email: u.email };
-        setUser(userData);
-        sessionStorage.setItem("auth_user", JSON.stringify(userData));
-      } else {
-        setUser(null);
-        sessionStorage.removeItem("auth_user");
-      }
+      const userData = u ? { email: u.email } : null;
+      setReported(userData);
+      cacheUser(userData);
     };
-    fetchAuthMe().then(show);
+    // Only a 401/403 means signed out. If the lookup itself failed, keep what is shown.
+    fetchAuthMe().then(show, () => {});
     return onAuthChange(show);
   }, []);
 

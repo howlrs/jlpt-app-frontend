@@ -73,11 +73,6 @@ export default async function RootLayout({
     url: "https://jlpt.howlrs.net",
     description: `JLPT N1〜N5の練習問題を${count}無料で学習`,
     inLanguage: "ja",
-    potentialAction: {
-      "@type": "SearchAction",
-      target: "https://jlpt.howlrs.net/{level}",
-      "query-input": "required name=level",
-    },
   };
 
   const courseJsonLd = {

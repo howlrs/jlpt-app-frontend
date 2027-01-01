@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CategoryList from "./CategoryList";
+import GuideLinks from "@/components/GuideLinks";
 import { Category, fetchMetaForPrerender } from "@/lib/api";
 import { ArrowLeftIcon, PlayIcon } from "@/components/icons";
 import { levelBySlug } from "@/lib/levels";
@@ -84,6 +85,8 @@ export default async function LevelPage({ params }: { params: Promise<{ level: s
       <p className="mt-10 text-sm text-ink-soft">
         {info.name}の目安：語彙 {info.vocab}、漢字 {info.kanji}
       </p>
+
+      <GuideLinks level={level} className="mt-10" />
     </main>
   );
 }

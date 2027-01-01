@@ -1,4 +1,5 @@
 import Link from "next/link";
+import GuideLinks from "@/components/GuideLinks";
 import ResumeCard from "@/components/ResumeCard";
 import { ArrowRightIcon, PlayIcon } from "@/components/icons";
 import { fetchMetaForPrerender, questionCountsByLevel } from "@/lib/api";
@@ -69,6 +70,8 @@ export default async function Home() {
 
       {/* Below the list on purpose: it appears after hydration, and above the list it pushed the level buttons down. */}
       <ResumeCard />
+
+      <GuideLinks className="mt-12" />
 
       <footer className="mt-14 text-center text-sm text-ink-soft">
         <p>日本語能力試験（JLPT）対策の非公式アプリです</p>
